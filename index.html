@@ -170,6 +170,18 @@ td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
 tr.store td{background:var(--surface-2);font-weight:700;font-size:14px}
 td .sigimg{height:34px;width:auto;display:block}
 .copyout{width:100%;min-height:120px}
+.aibox .seg{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.aibox .seg button{min-height:42px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font:inherit;font-weight:600;color:var(--muted);cursor:pointer}
+.aibox .seg button.on{background:#0E6A5B;border-color:#0E6A5B;color:#fff}
+.aibox textarea{width:100%}
+.aichat{max-height:55vh;overflow:auto;display:flex;flex-direction:column;gap:10px;margin:10px 0;padding:4px}
+.aib{max-width:92%;padding:10px 12px;border-radius:12px;white-space:pre-wrap;line-height:1.7;font-size:16px}
+.aib.me{align-self:flex-end;background:var(--ok-soft);}
+.aib.ai{align-self:flex-start;background:var(--surface);border:1px solid var(--line)}
+.aib pre{white-space:pre-wrap;margin:8px 0 0;background:var(--surface-2);border-radius:8px;padding:10px 12px;font:inherit;font-size:15px}
+.aiwait{color:var(--muted);font-size:15px;padding:6px 2px}
+.aierr{color:var(--bad,#b42318);background:var(--bad-soft,#fdecea);border-radius:10px;padding:10px 12px;margin:10px 0}
+
 input[type=text],input[type=password],input[type=date],select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;min-width:0}
 textarea{line-height:1.75;resize:vertical}
 label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);flex:1 1 130px;min-width:0}
@@ -1317,16 +1329,111 @@ function drMigrate(){
     return {id:d.id, at:d.upd||d.at||Date.now(), title:String(a.title||a.what||"（舊版問答）").slice(0,30), text:lines.join("\n")};
   }).filter(function(d){ return d.text; });
 }
+
+/* ---------- 網頁內 AI：直接寫條文、一問一答訪談（後端 aiChat，金鑰放在 Apps Script 指令碼屬性） ---------- */
+var AI={has:null, load:false, mode:"one", busy:false, err:"", oneIn:"", oneOut:"", oneTitle:"", oneAsk:"", chat:[], chatIn:""};
+function aiCheck(){
+  if(!LIVE || AI.has!==null || AI.load || !S.pw) return;
+  AI.load=true;
+  api("aiStatus",{}).then(function(j){ AI.has=!!j.has; AI.load=false; render(); })
+    .catch(function(e){ AI.load=false; AI.has=false; AI.err=errText(e); render(); });
+}
+function aiBlocks(t){ var r=[], re=/```[^\n]*\n([\s\S]*?)```/g, m; while((m=re.exec(String(t||"")))) r.push(m[1].trim()); return r; }
+function aiFmt(t){
+  var out="", re=/```[^\n]*\n([\s\S]*?)```/g, last=0, m, s=String(t||"");
+  while((m=re.exec(s))){ out+=esc(s.slice(last,m.index)); out+='<pre>'+esc(m[1].trim())+'</pre>'; last=re.lastIndex; }
+  return out+esc(s.slice(last));
+}
+function aiFail(e){ AI.busy=false; AI.err=errText(e); render(); }
+function aiScroll(){ var c=document.getElementById("aichat"); if(c) c.scrollTop=c.scrollHeight; }
+function aiOne(){
+  var t=String(AI.oneIn||"").trim();
+  if(!t){ AI.err="請先把事情講一遍，或貼上公告原文。"; render(); return; }
+  AI.busy=true; AI.err=""; render();
+  api("aiChat",{mode:"one", messages:[{role:"user",content:t}]}).then(function(j){
+    var b=aiBlocks(j.text), tt=/建議標題[:：]\s*(.+)/.exec(j.text), ck=/請確認[:：]\s*([\s\S]+)$/.exec(j.text);
+    AI.oneOut=(b[0]||String(j.text)).trim(); AI.oneTitle=tt?tt[1].trim():""; AI.oneAsk=ck?ck[1].trim():"";
+    if(j.cut) AI.err="AI 寫到一半被截斷了，內容可能不完整，請縮短說明後再按一次。";
+    AI.busy=false; render();
+  }).catch(aiFail);
+}
+function aiChatGo(){
+  AI.busy=true; AI.err=""; render(); aiScroll();
+  api("aiChat",{mode:"chat", messages:AI.chat}).then(function(j){
+    AI.chat.push({role:"assistant",content:j.text});
+    if(j.cut) AI.err="AI 的回答被截斷了，請在回答框打「請繼續」再送出。";
+    AI.busy=false; render(); aiScroll();
+  }).catch(function(e){ aiFail(e); aiScroll(); });
+}
+function aiStart(){ AI.chat=[{role:"user",content:"請開始。"}]; AI.chatIn=""; aiChatGo(); }
+function aiSend(){
+  var t=String(AI.chatIn||"").trim(); if(!t || AI.busy) return;
+  AI.chat.push({role:"user",content:t}); AI.chatIn=""; aiChatGo();
+}
+function aiToEdit(src, title){
+  guard(function(){
+    openEditor(null); S.ed.src=src; var q=""; try{ q=genQuiz(parseClauses(src))||""; }catch(_){ }
+    S.ed.qsrc=q; if(title) S.ed.title=title; S.copyText=null; S.adminTab="edit"; touch();
+    S.msg="條文和題目都放進來了。請看一下標題、等級、日期，沒問題就存成草稿。"; render(); window.scrollTo(0,0);
+  });
+}
+function aiSaveRec(txt){
+  var m=/想公告的事[^：:]*[:：]\s*(.+)/.exec(txt);
+  if(!mem.drafts) mem.drafts=[];
+  mem.drafts.unshift({id:"d"+Date.now().toString(36), at:Date.now(), title:(m?m[1].trim():txt.split("\n")[0]).slice(0,30), text:txt});
+  save(); if(LIVE) syncSave("saveDraft",{d:mem.drafts[0]});
+  S.msg="訪談紀錄已存進起草紀錄。"; render();
+}
+function vAI(){
+  aiCheck();
+  var h='<div class="panel aibox"><h2>AI 直接幫你寫條文</h2>';
+  if(!LIVE) return h+'<p class="muted" style="margin:0">要連上資料庫才能用 AI。</p></div>';
+  if(AI.has===null) return h+'<p class="muted" style="margin:0">檢查中…</p></div>';
+  if(!AI.has) return h+'<p style="margin:0">AI 還沒設定好。請營運管理部到 Apps Script 的「專案設定 → 指令碼屬性」新增 <b>ANTHROPIC_API_KEY</b>，再回來重新整理。</p>'+(AI.err?'<div class="aierr">'+esc(AI.err)+'</div>':'')+'</div>';
+  h+='<p style="margin:0">不用再開別的 AI。講一遍事情，或貼上公告原文，按一下就寫好條文，題目由系統自動出。</p>';
+  h+='<div class="seg"><button data-act="aiMode" data-m="one" class="'+(AI.mode==="one"?"on":"")+'">直接寫條文</button><button data-act="aiMode" data-m="chat" class="'+(AI.mode==="chat"?"on":"")+'">老闆用講的（一問一答）</button></div>';
+  if(AI.mode==="one"){
+    h+='<label class="f wide" for="ai-one">事情經過，或已經寫好的公告原文<textarea id="ai-one" data-ai="oneIn" rows="8" placeholder="例如：新人到職第一天要簽保密約定，客人資料不可以拍照傳 LINE……（用鍵盤上的麥克風講也可以）">'+esc(AI.oneIn)+'</textarea></label>';
+    h+='<div class="row"><button class="btn" data-act="aiOne"'+(AI.busy?' disabled':'')+'>'+(AI.busy?'AI 寫作中，約 20 到 40 秒…':'AI 幫我寫條文')+'</button></div>';
+    if(AI.err) h+='<div class="aierr">'+esc(AI.err)+'</div>';
+    if(AI.oneOut){
+      h+='<label class="f wide" for="ai-out">AI 寫好的條文（可以直接改字）<textarea id="ai-out" data-ai="oneOut" rows="14" spellcheck="false">'+esc(AI.oneOut)+'</textarea></label>';
+      if(AI.oneTitle) h+='<p class="small muted" style="margin:6px 0 0">建議標題：'+esc(AI.oneTitle)+'</p>';
+      if(AI.oneAsk && AI.oneAsk!=="無") h+='<p class="small" style="margin:6px 0 0"><b>請確認：</b>'+esc(AI.oneAsk)+'</p>';
+      h+='<div class="row"><button class="btn" data-act="aiToEdit">放進「② 編輯公告」並自動出題</button></div>';
+    }
+  } else {
+    if(!AI.chat.length){
+      h+='<p>AI 會先問「您是老闆嗎？」，再一題一題問清楚，最後寫出條文。回答時可以用鍵盤上的麥克風講話，順序亂沒關係。</p><div class="row"><button class="btn" data-act="aiStart"'+(AI.busy?' disabled':'')+'>開始訪談</button></div>';
+    } else {
+      h+='<div class="aichat" id="aichat">';
+      AI.chat.forEach(function(m,i){ if(i===0) return; h+='<div class="aib '+(m.role==="user"?"me":"ai")+'">'+(m.role==="user"?esc(m.content):aiFmt(m.content))+'</div>'; });
+      if(AI.busy) h+='<div class="aiwait">AI 想一下，約 10 到 40 秒…</div>';
+      h+='</div>';
+      var last=AI.chat[AI.chat.length-1], bl=(last.role==="assistant")?aiBlocks(last.content):[], cl=null, rc=null;
+      bl.forEach(function(b){ if(!cl && /^條：/m.test(b)) cl=b; else if(!rc && /訪談對象|想公告的事/.test(b)) rc=b; });
+      if(cl||rc){ h+='<div class="row">'+(cl?'<button class="btn" data-act="aiToEdit2">把條文放進「② 編輯公告」並自動出題</button>':'')+(rc?'<button class="btn ghost" data-act="aiSaveRec">把訪談紀錄存進起草紀錄</button>':'')+'</div>'; }
+      if(AI.err) h+='<div class="aierr">'+esc(AI.err)+'</div>';
+      if(last.role==="user" && !AI.busy) h+='<div class="row"><button class="btn" data-act="aiRetry">再試一次</button></div>';
+      else {
+        h+='<label class="f wide" for="ai-chat">您的回答<textarea id="ai-chat" data-ai="chatIn" rows="3" placeholder="用鍵盤上的麥克風講話，或直接打字">'+esc(AI.chatIn)+'</textarea></label>';
+        h+='<div class="row"><button class="btn" data-act="aiSend"'+(AI.busy?' disabled':'')+'>送出</button><button class="btn quiet sm" data-act="aiReset">重新開始</button></div>';
+      }
+    }
+    if(!AI.chat.length && AI.err) h+='<div class="aierr">'+esc(AI.err)+'</div>';
+  }
+  return h+'</div>';
+}
 function vDraft(){
   drMigrate();
   var L=mem.drafts, R=S.rec||{title:"",text:""};
   var step=function(n, body){ return '<div class="step"><span class="secn">'+n+'</span><div class="stepb">'+body+'</div></div>'; };
-  var h='<div class="dcol"><div class="panel"><h2>老闆用講的，AI 幫忙問、幫忙寫</h2><p style="margin:0">發生了一件事，想訂成公告，但不知道怎麼寫。照下面四步做，AI 會先聽您講，再一題一題把細節問清楚，最後寫出公告原文、條文和題目。</p>';
+  var h='<div class="dcol">'+vAI()+'<div class="panel"><details class="fold"><summary>改用外部 AI（手動複製貼上）</summary><h2 style="margin-top:12px">老闆用講的，AI 幫忙問、幫忙寫</h2><p style="margin:0">發生了一件事，想訂成公告，但不知道怎麼寫。照下面四步做，AI 會先聽您講，再一題一題把細節問清楚，最後寫出公告原文、條文和題目。</p>';
   h+=step(1,'<b>複製訪談指令</b><div class="row"><button id="dr-copy" class="btn" data-act="drCopy">複製訪談指令</button></div>'+(S.copyText!==null?'<div><div class="small muted">'+esc(S.copyMsg)+'</div><textarea id="copyout" class="copyout" readonly>'+esc(S.copyText)+'</textarea></div>':''));
   h+=step(2,'<b>貼給 AI，用語音回答</b><p>打開 AI 的 App，開一個新的對話，貼上送出。AI 會先問「您是老闆嗎？」，之後用語音回答就可以，前後順序不用在意。</p>');
   h+=step(3,'<b>把條文貼到「② 編輯公告」</b><p>AI 最後會給兩段文字：條文區、訪談紀錄。條文區貼到編輯公告，題目由系統依條文自動產生，不用另外請 AI 寫。</p><div class="row"><button id="dr-toedit" class="btn ghost" data-act="drToEdit">到「② 編輯公告」貼上</button></div>');
   h+=step(4,'<b>把訪談紀錄存在這裡</b><p class="small muted">之後可以回來看當初為什麼訂這條規定。</p><label class="f wide" for="rec-title">這次訂的是什麼事<input type="text" id="rec-title" data-rec="title" value="'+esc(R.title)+'" placeholder="例如：取消跨月的客戶申辦"></label><label class="f wide" for="rec-text">訪談紀錄<textarea id="rec-text" data-rec="text" rows="5" placeholder="把 AI 給的第三段文字整段貼上">'+esc(R.text)+'</textarea></label><div class="row"><button id="rec-save" class="btn sm" data-act="recSave">存檔</button></div>');
-  h+='</div>';
+  h+='</details></div>';
   h+='<div class="panel"><details class="fold" id="dr-flow"><summary>想知道 AI 會問什麼？打開看流程圖</summary><div class="dchart" style="margin-top:12px"><p class="muted small" style="margin:0">金色是老闆回答，藍色是 AI 做的事，綠色是營運管理部做的事。虛線框是 AI 會停下來請您確認的地方。</p>'+fChart(IFLOW,IPH)+'</div></details></div>';
   h+='<div class="panel"><h2>起草紀錄（'+L.length+'）</h2>';
   if(!L.length) h+='<div class="muted">還沒有存過訪談紀錄。</div>';
@@ -1478,7 +1585,8 @@ var ERR={code:"通行碼不正確，請再輸入一次。", nocode:"系統還沒
   version:"這則公告剛剛改版了，請重新整理頁面再讀一次。", who:"名單裡找不到你的名字，請通知營運管理部。", ann:"這則公告已經不在發布中，請重新整理頁面。", sig:"簽名沒有成功讀取，請清除後重簽。", sigbig:"簽名檔太大，請清除後簽小一點。",
   gate1:"要等區督導簽收之後才能開始，請回到首頁按「重新整理」。", gate2:"要等本門市主管簽收之後才能開始，請回到首頁按「重新整理」。",
   dup:"這個單位已經有同名的人。", published:"已發布的公告不能刪除。", haslog:"這個人已經簽過公告，紀錄是用原本的名字記的，不能直接改名。", unit:"找不到這個單位。", name:"姓名不能空白，也不能有冒號、逗號這類符號。", op:"這個動作系統不認得，請重新整理頁面再試。",
-  pin:"核定密碼不正確。", pinfmt:"核定密碼請輸入 4 到 8 位數字。", nosig:"這則公告還沒有總經理核定，不能發布。", nogm:"還沒有留存總經理簽名。"};
+  pin:"核定密碼不正確。", pinfmt:"核定密碼請輸入 4 到 8 位數字。", nosig:"這則公告還沒有總經理核定，不能發布。", nogm:"還沒有留存總經理簽名。",
+  aikey:"AI 還沒設定好：請營運管理部到 Apps Script 的「指令碼屬性」設定 ANTHROPIC_API_KEY。", aiauth:"AI 拒絕了金鑰，請檢查金鑰有沒有貼對。", aipay:"AI 帳戶餘額不足，請到 Anthropic 後台儲值。", aibusy:"AI 現在太忙，請等一分鐘再按一次。", ailimit:"AI 這段時間用太多次了，請過幾個小時再試。", aitoo:"對話太長了，請按「重新開始」。", aibad:"送出的內容不對，請按「重新開始」。"};
 function errText(e){ var c=e&&e.code; if(c&&ERR[c]) return ERR[c]; if(c==="server") return "系統忙碌中，請再試一次。"+(e.msg?"（"+e.msg+"）":""); return "連不上系統，請檢查網路後再試一次。"; }
 function api(action, data){
   var d={}, k; for(k in (data||{})) d[k]=data[k];
@@ -2006,6 +2114,8 @@ document.addEventListener("input",function(e){
   if(e.target.getAttribute && e.target.getAttribute("data-g") && gInput(e)) return;
   var f=e.target.getAttribute && e.target.getAttribute("data-ed");
   if(f && S.ed){ S.ed[f]=e.target.value; touch(); paintPreview(); }
+  var ak=e.target.getAttribute && e.target.getAttribute("data-ai");
+  if(ak){ AI[ak]=e.target.value; }
   var rk=e.target.getAttribute && e.target.getAttribute("data-rec");
   if(rk){ if(!S.rec) S.rec={title:"",text:""}; S.rec[rk]=e.target.value; }
 });
@@ -2192,6 +2302,15 @@ document.addEventListener("click",function(e){
     if(pr && pr.then) pr.then(function(){ done(true); }, function(){ done(false); }); else done(false);
   }
   else if(act==="edSave"){ if(!t.disabled) edSave(t.getAttribute("data-mode")); }
+  else if(act==="aiMode"){ AI.mode=t.getAttribute("data-m"); AI.err=""; render(); }
+  else if(act==="aiOne"){ if(!AI.busy) aiOne(); }
+  else if(act==="aiStart"){ if(!AI.busy) aiStart(); }
+  else if(act==="aiSend"){ aiSend(); }
+  else if(act==="aiRetry"){ if(!AI.busy) aiChatGo(); }
+  else if(act==="aiReset"){ AI.chat=[]; AI.chatIn=""; AI.err=""; AI.busy=false; render(); }
+  else if(act==="aiToEdit"){ if(AI.oneOut.trim()) aiToEdit(AI.oneOut.trim(), AI.oneTitle); }
+  else if(act==="aiToEdit2"){ var l2=AI.chat[AI.chat.length-1], b2=aiBlocks(l2.content), c2=null; b2.forEach(function(b){ if(!c2 && /^條：/m.test(b)) c2=b; }); var t2=/標題[:：]\s*(.+)/.exec(l2.content); if(c2) aiToEdit(c2, t2?t2[1].trim():""); }
+  else if(act==="aiSaveRec"){ var l3=AI.chat[AI.chat.length-1], b3=aiBlocks(l3.content), r3=null; b3.forEach(function(b){ if(!r3 && /訪談對象|想公告的事/.test(b)) r3=b; }); if(r3) aiSaveRec(r3); }
   else if(act==="drCopy"){
     S.copyText=DRAFT_RULES; S.copyMsg="已複製。打開 AI 的 App，開一個新的對話，貼上送出。";
     var p3; try{ p3=navigator.clipboard.writeText(DRAFT_RULES); }catch(_){ p3=Promise.reject(); }
