@@ -1338,9 +1338,9 @@ function aiCheck(){
   api("aiStatus",{}).then(function(j){ AI.has=!!j.has; AI.load=false; render(); })
     .catch(function(e){ AI.load=false; AI.has=false; AI.err=errText(e); render(); });
 }
-function aiBlocks(t){ var r=[], re=/```[^\n]*\n([\s\S]*?)```/g, m; while((m=re.exec(String(t||"")))) r.push(m[1].trim()); return r; }
+function aiBlocks(t){ var r=[], re=/```[^\n]*\n([\s\S]*?)(?:```|$)/g, m; while((m=re.exec(String(t||"")))) r.push(m[1].trim()); return r; }
 function aiFmt(t){
-  var out="", re=/```[^\n]*\n([\s\S]*?)```/g, last=0, m, s=String(t||"");
+  var out="", re=/```[^\n]*\n([\s\S]*?)(?:```|$)/g, last=0, m, s=String(t||"");
   while((m=re.exec(s))){ out+=esc(s.slice(last,m.index)); out+='<pre>'+esc(m[1].trim())+'</pre>'; last=re.lastIndex; }
   return out+esc(s.slice(last));
 }
@@ -1352,7 +1352,7 @@ function aiOne(){
   AI.busy=true; AI.err=""; render();
   api("aiChat",{mode:"one", messages:[{role:"user",content:t}]}).then(function(j){
     var b=aiBlocks(j.text), tt=/建議標題[:：]\s*(.+)/.exec(j.text), ck=/請確認[:：]\s*([\s\S]+)$/.exec(j.text);
-    AI.oneOut=(b[0]||String(j.text)).trim(); AI.oneTitle=tt?tt[1].trim():""; AI.oneAsk=ck?ck[1].trim():"";
+    AI.oneOut=(b[0]||String(j.text).replace(/^\s*```[^\n]*\n?/,"")).trim(); AI.oneTitle=tt?tt[1].trim():""; AI.oneAsk=ck?ck[1].trim():"";
     if(j.cut) AI.err="AI 寫到一半被截斷了，內容可能不完整，請縮短說明後再按一次。";
     AI.busy=false; render();
   }).catch(aiFail);
