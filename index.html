@@ -1747,7 +1747,7 @@ function sigUpload(cvId){
 /* ================= 目標確認單：總經理核定 → 區督導 → 五店店經理 ================= */
 var G_STORES=["鼎山","陽明","後昌","仁雄","凱旋"];
 var G_XLSX="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js";
-var GERR={who:"你不在這份目標確認單的確認名單裡。", ann:"這份目標確認單已經不在了，請重新整理。", gate1:"要等區督導確認之後才能開始。",
+var GERR={who:"你不在這份目標確認單的確認名單裡。", ann:"這份目標確認單已經不在了，請重新整理。", gate1:"要等區督導確認之後才能開始。", gate2:"要等本店店經理確認之後才能開始，請回到首頁按「重新整理」。",
   haslog:"已經有人確認過，不能修改或刪除。", form:"讀不到目標資料，請重新上傳 Excel。", big:"資料太大，存不進去，請聯絡系統管理員。"};
 function gErr(e){ var c=e&&e.code; return (c&&GERR[c]) || errText(e); }
 function gapi(action, data){
@@ -1877,9 +1877,17 @@ function gSelTabs(d, sel, withSup){
 function gLoadStaff(force){
   if(!GOAL_API || !mem.me || (!force && S.gLoading)) return;
   S.gLoading=true;
-  gapi("gBoot",{unit:gUnitName(), name:mem.me.name}).then(function(j){ S.goals=j; }).catch(function(e){ S.goals={forms:[], err:gErr(e)}; })
+  gapi("gBoot",{unit:gUnitName(), name:mem.me.name}).then(function(j){ (j.forms||[]).forEach(function(g){ g.store=j.store||""; }); S.goals=j; }).catch(function(e){ S.goals={forms:[], err:gErr(e)}; })
     .then(function(){ S.gLoading=false; if(S.view==="home"||S.view==="goal") render(); });
 }
+/* 0 可以開始、1 等區督導、2 等本店店經理（同仁才有 2） */
+function gBlock(g, role){
+  if(role!=="lead" && role!=="staff") return 0;
+  if(!g.chain.top.at) return 1;
+  if(role==="staff"){ var ld=g.chain.leads[g.store||j_store()]||{}; return (ld.name && !ld.at) ? 2 : 0; }
+  return 0;
+}
+function j_store(){ return (S.goals&&S.goals.store)||""; }
 function gChainLines(g, role, store){
   var c=g.chain, h='<div class="chain">';
   h+='<div class="ok"><span class="ic">✓</span><span>總經理 已核定　<span class="muted small">'+fmt(c.gmAt)+'</span></span></div>';
@@ -1890,6 +1898,12 @@ function gChainLines(g, role, store){
     if(nl.length) h+='<div class="wait"><span class="ic">!</span><span>'+esc(nl.join("、"))+'店沒有店經理，<b>由你向同仁布達</b></span></div>';
   } else {
     h+= c.top.at ? '<div class="ok"><span class="ic">✓</span><span>區督導 '+esc(c.top.name)+' 已確認　<span class="muted small">'+fmt(c.top.at)+'</span></span></div>' : '<div class="wait"><span class="ic">…</span><span>區督導 '+esc(c.top.name)+' <b>還沒確認</b>，確認後你才能開始</span></div>';
+    if(role==="staff"){
+      var ld=c.leads[store]||{};
+      if(ld.name) h+= ld.at ? '<div class="ok"><span class="ic">✓</span><span>店經理 '+esc(ld.name)+' 已確認　<span class="muted small">'+fmt(ld.at)+'</span></span></div>' : '<div class="wait"><span class="ic">…</span><span>店經理 '+esc(ld.name)+' <b>還沒確認</b>，確認後你才能開始</span></div>';
+      h+= g.mineAt ? '<div class="ok"><span class="ic">✓</span><span>你已於 '+fmt(g.mineAt)+' 確認</span></div>' : ((c.top.at && (!ld.name || ld.at)) ? '<div class="me"><span class="ic">★</span><span><b>輪到你確認</b>，請看自己這個月的目標後簽名</span></div>' : '');
+      return h+'</div>';
+    }
     var me=c.leads[store]||{};
     h+= me.at ? '<div class="ok"><span class="ic">✓</span><span>你已於 '+fmt(me.at)+' 確認</span></div>' : (c.top.at?'<div class="me"><span class="ic">★</span><span><b>輪到你確認'+esc(store)+'店目標</b></span></div>':'');
   }
@@ -1901,15 +1915,15 @@ function gHomeCards(){
   var j=S.goals||{forms:[]}; if(j.err) return '<div class="panel small gerr">目標確認單讀取失敗：'+esc(j.err)+'</div>';
   var list=(j.forms||[]).slice().sort(function(a,b){ return (a.mineAt?1:0)-(b.mineAt?1:0); }), h="";
   list.forEach(function(g){
-    var f=g.form, role=j.role, st=role==="lead"?(f.stores[0]||{}):null, done=!!g.mineAt, blocked=role==="lead" && !g.chain.top.at;
+    var f=g.form, role=j.role, st=(role==="lead"||role==="staff")?(f.stores[0]||{}):null, done=!!g.mineAt, blocked=gBlock(g, role);
     var di=f.due?dueInfo({due:f.due}):null;
-    h+='<div class="panel ann gcard"><div class="meta"><span class="pill" style="background:var(--info-soft);color:var(--info)">目標確認單</span>'+(done?'<span class="pill done">已確認 '+fmt(g.mineAt)+'</span>':blocked?'<span class="pill doing">等區督導確認</span>':'<span class="pill todo">輪到你</span>')+'</div>';
+    h+='<div class="panel ann gcard"><div class="meta"><span class="pill" style="background:var(--info-soft);color:var(--info)">目標確認單</span>'+(done?'<span class="pill done">已確認 '+fmt(g.mineAt)+'</span>':blocked?'<span class="pill doing">'+(blocked===2?'等店經理確認':'等區督導確認')+'</span>':'<span class="pill todo">輪到你</span>')+'</div>';
     h+='<h2>'+esc(f.title)+'</h2><div class="small muted">期間 '+esc(f.period||"")+'</div>';
-    if(st){ var nc=(f.changes||[]).length; h+='<div class="gkpis k3"><div class="gkpi"><small>本店 RT 點</small><b>'+gFmtN(st.target["RT點"])+'</b></div><div class="gkpi"><small>AQ</small><b>'+gFmtN(st.target["AQ"])+'</b></div><div class="gkpi"><small>本店異動</small><b>'+nc+' 人</b></div></div>'; }
+    if(st){ var nc=(f.changes||[]).length; h+='<div class="gkpis k3"><div class="gkpi"><small>本店 RT 點</small><b>'+gFmtN(st.target["RT點"])+'</b></div><div class="gkpi"><small>AQ</small><b>'+gFmtN(st.target["AQ"])+'</b></div><div class="gkpi"><small>'+(role==="staff"?'我的異動':'本店異動')+'</small><b>'+(role==="staff"?(nc?'有':'無'):nc+' 人')+'</b></div></div>'; }
     else { var sum=0; (f.stores||[]).forEach(function(s){ sum+=Number(s.target["RT點"])||0; }); h+='<div class="gkpis k3"><div class="gkpi"><small>五店 RT 點</small><b>'+gFmtN(sum)+'</b></div><div class="gkpi"><small>督導 RT 點</small><b>'+gFmtN(f.sup&&f.sup.rows[0]?f.sup.rows[0][(f.sup.cols||f.cols).indexOf("RT點")+1]:"")+'</b></div><div class="gkpi"><small>職級異動</small><b>'+(f.changes||[]).length+' 人</b></div></div>'; }
     if(di && !done) h+='<div class="'+(di.late?'dueline late':'dueline')+'">請在 '+di.md+'前確認（'+di.text+'）</div>';
     h+=gChainLines(g, role, st?st.key:"");
-    h+='<div class="row"><button id="gopen-'+f.id+'" class="btn '+(done?'ghost ':'')+'grow" data-act="gOpen" data-id="'+f.id+'"'+(blocked?' disabled':'')+'>'+(done?'重看目標內容':blocked?'等區督導確認後才能開始':'開始確認')+'</button></div></div>';
+    h+='<div class="row"><button id="gopen-'+f.id+'" class="btn '+(done?'ghost ':'')+'grow" data-act="gOpen" data-id="'+f.id+'"'+(blocked?' disabled':'')+'>'+(done?'重看目標內容':blocked?(blocked===2?'等店經理確認後才能開始':'等區督導確認後才能開始'):'開始確認')+'</button></div></div>';
   });
   return h;
 }
@@ -1918,15 +1932,16 @@ function vGoal(){
   if(!g){ S.view="home"; return vHome(); }
   var f=g.form, role=j.role, sel=S.gSel || (role==="lead"?(f.stores[0]||{}).key:(f.stores[0]||{}).key);
   var h='<div class="narrow"><div class="row"><button class="btn ghost sm" data-act="nav" data-to="home">← 回首頁</button></div>';
-  h+='<div class="panel"><div class="meta"><span class="pill" style="background:var(--info-soft);color:var(--info)">目標確認單</span>'+(f.due?'<span>請在 '+esc(f.due.slice(5).replace("-","/"))+' 前確認</span>':'')+'</div><h1 style="font-size:22px;margin:0">'+esc(f.title)+'</h1><div class="small muted">營運管理部・期間 '+esc(f.period||"")+'</div>'+gChainLines(g, role, role==="lead"?sel:"")+'</div>';
+  h+='<div class="panel"><div class="meta"><span class="pill" style="background:var(--info-soft);color:var(--info)">目標確認單</span>'+(f.due?'<span>請在 '+esc(f.due.slice(5).replace("-","/"))+' 前確認</span>':'')+'</div><h1 style="font-size:22px;margin:0">'+esc(f.title)+'</h1><div class="small muted">營運管理部・期間 '+esc(f.period||"")+'</div>'+gChainLines(g, role, (role==="lead"||role==="staff")?sel:"")+'</div>';
   if(role==="top") h+=gSelTabs(f, sel, true);
   h+=gBody(f, sel, S.gHalf||0, "gv");
-  if(role==="top" && sel!=="sup"){}
+  if(role==="staff"){ var st0=(f.stores||[])[0], mine0=st0?st0.tables.some(function(t){ return t.rows.length; }):false; if(!mine0) h+='<div class="panel"><div class="gerr">這份目標裡找不到你的名字，請先跟店經理確認再簽名。</div></div>'; }
   if(g.mineAt){
     h+='<div class="panel"><div class="gok">✓ 你已於 '+fmt(g.mineAt)+' 確認並簽名。</div></div>';
   } else {
     var nl0=gNoLead(g.chain);
     var items = role==="top" ? ["我已看過五家店和區督導的 "+f.month+" 月目標","我已看過本月職級／戰力異動"].concat(nl0.length?["我會向"+nl0.join("、")+"店同仁布達本月目標"]:[])
+                             : role==="staff" ? ["我已看過"+sel+"店 "+f.month+" 月店目標和我自己的個人目標","我清楚這個月自己要達成的目標"]
                              : ["我已看過"+sel+"店 "+f.month+" 月店目標和個人目標","我已看過本店職級／戰力異動","我會在店內跟同仁說明各自的目標"];
     var all=items.every(function(_,i){ return (S.gChk||{})[i]; });
     h+='<div class="panel"><h2>確認後簽名</h2>'+items.map(function(t,i){ return '<label class="gchk"><input type="checkbox" data-gchk="'+i+'"'+((S.gChk||{})[i]?' checked':'')+'><span>'+esc(t)+'</span></label>'; }).join("");
@@ -1955,7 +1970,7 @@ function gLoadAdmin(){
 function gSigners(){
   var a=S.gA||{}, h='<div class="gorder"><span class="t">① 總經理核定</span><i>→</i><span class="'+(a.top?'t':'x')+'">② 區督導 '+esc(a.top||"（未設定）")+'</span><i>→</i>';
   G_STORES.forEach(function(k){ var n=(a.leads||{})[k]; h+= n ? '<span class="l">③ '+k+' '+esc(n)+'</span>' : '<span>'+k+'：沒有店經理，由督導布達</span>'; });
-  return h+'</div>';
+  return h+'<i>→</i><span class="l">④ 該店同仁</span></div>';
 }
 function gFromLeads(){ /* 從人員名單的率先簽收人帶入 */
   var top="", leads={}; STORES.forEach(function(s){ if(s.id===TOP_STORE) top=s.lead||s.staff[0]||""; G_STORES.forEach(function(k){ if(String(s.name).indexOf(k)>=0) leads[k]=s.lead||""; }); });
@@ -1968,6 +1983,11 @@ function gStatusRows(f){
   h+=row("①","總經理","核定",f.gmAt,f.gmSig?'<img class="gsig" alt="總經理簽名" src="'+f.gmSig+'">':'');
   h+=row("②","區督導",c.top.name,c.top.at,sigOf("top",""));
   G_STORES.forEach(function(k){ var l=c.leads[k]||{}; if(l.name) h+=row("③",k+"店",l.name,l.at,sigOf("lead",k)); else h+='<tr><td>—</td><td class="l">'+k+'店</td><td class="l muted" colspan="3">沒有店經理，由區督導布達'+(c.top.at?'（督導已確認）':'')+'</td></tr>'; });
+  G_STORES.forEach(function(k){
+    var sl=(c.staff||{})[k]||[]; if(!sl.length) return;
+    var dn=sl.filter(function(x){ return x.at; }).length, miss=sl.filter(function(x){ return !x.at; }).map(function(x){ return x.name; });
+    h+='<tr><td>④</td><td class="l">'+k+'店同仁</td><td class="l">共 '+sl.length+' 人</td><td class="l">'+(dn===sl.length?'<span class="pill done">✓ 全部確認</span>':'<span class="pill doing">'+dn+' / '+sl.length+'</span>')+'</td><td class="l small">'+(miss.length?'未確認：'+esc(miss.join("、")):'')+'</td></tr>';
+  });
   return h+'</table></div>';
 }
 function gGmPanel(f){
@@ -1977,7 +1997,7 @@ function gGmPanel(f){
   if(d.sup&&d.sup.rows[0]){ var sc=d.sup.cols||d.cols; h+='<tr><td>區督導</td><td>—</td>'+["AQ","RT點","Device","保險"].map(function(k){ return '<td>'+gFmtN(d.sup.rows[0][sc.indexOf(k)+1])+'</td>'; }).join("")+'</tr>'; }
   h+='<tr class="gsum"><td>五店合計</td><td></td>'+["AQ","RT點","Device","保險"].map(function(k){ return '<td>'+gFmtN(tot[k])+'</td>'; }).join("")+'</tr></table></div>';
   h+='<h2 style="margin-top:8px">本月職級／戰力異動（'+(d.changes||[]).length+' 人）</h2>'+gChanges((d.changes||[]).map(function(c){ return {name:c.store+"・"+c.name, text:c.text, why:c.why}; }))+'</div>';
-  h+='<div class="panel gmsign"><b>總經理核定</b><div class="small">核定後，區督導才能開始確認，接著是五家店的店經理。</div>'+gSigners();
+  h+='<div class="panel gmsign"><b>總經理核定</b><div class="small">核定後，區督導才能開始確認，接著是五家店的店經理，最後是店內同仁。</div>'+gSigners();
   if(a.gmSet && !S.gGmChange){
     h+='<div class="small muted">看完目標後，輸入核定密碼，按「確定核定」。留存的簽名會自動放進這份確認單。</div>';
     h+='<label class="f" for="g-pin">核定密碼<input type="password" inputmode="numeric" autocomplete="off" id="g-pin"></label>';
@@ -2028,11 +2048,11 @@ function vGoalAdmin(){
     return h;
   }
   h+='<div class="row" style="justify-content:space-between;align-items:center"><h2 style="margin:0">目標確認單</h2><div class="row"><button class="btn quiet sm" data-act="gReload">重新整理</button><button id="g-new" class="btn sm" data-act="gNew">新增本月目標確認單</button></div></div>';
-  h+='<div class="small muted">流程：上傳 Excel → 總經理核定 → 區督導確認 → 各店店經理確認。店經理只看得到自己店；沒有店經理的店由區督導布達。</div>';
+  h+='<div class="small muted">流程：上傳 Excel → 總經理核定 → 區督導確認 → 各店店經理確認 → 該店同仁各自確認簽名。店經理只看得到自己店；同仁只看得到店目標和自己的個人目標；沒有店經理的店，區督導確認後同仁就能簽。</div>';
   if(!a.forms.length) h+='<div class="panel muted">還沒有目標確認單。</div>';
   a.forms.forEach(function(f){
-    var signed=(f.sigs||[]).length, need=gNeed(f.chain), n=need.filter(function(k){ return f.chain.leads[k].at; }).length + (f.chain.top.at?1:0), tot=need.length+1;
-    h+='<div class="panel"><div class="meta">'+(f.status==="approved"?'<span class="pill done">總經理已核定 '+fmt(f.gmAt)+'</span><span class="pill tag">已確認 '+n+' / '+tot+'</span>':'<span class="pill draft">草稿・等總經理核定</span>')+(f.due?'<span>截止 '+esc(f.due)+'</span>':'')+'</div>';
+    var signed=(f.sigs||[]).length, need=gNeed(f.chain), n=need.filter(function(k){ return f.chain.leads[k].at; }).length + (f.chain.top.at?1:0), tot=need.length+1, sd=0, sn=0; G_STORES.forEach(function(k){ ((f.chain.staff||{})[k]||[]).forEach(function(x){ sn++; if(x.at) sd++; }); });
+    h+='<div class="panel"><div class="meta">'+(f.status==="approved"?'<span class="pill done">總經理已核定 '+fmt(f.gmAt)+'</span><span class="pill tag">主管確認 '+n+' / '+tot+'</span><span class="pill tag">同仁 '+sd+' / '+sn+'</span>':'<span class="pill draft">草稿・等總經理核定</span>')+(f.due?'<span>截止 '+esc(f.due)+'</span>':'')+'</div>';
     h+='<h2>'+esc(f.title)+'</h2>';
     if(f.status==="approved"){
       h+=gStatusRows(f);
@@ -2099,6 +2119,7 @@ function gClick(act, t){
   if(act==="gCopy"){
     var f2=S.gA.forms.filter(function(x){return x.id===id;})[0]; if(!f2) return true;
     var c=f2.chain, miss=[]; if(!c.top.at) miss.push("區督導 "+c.top.name); gNeed(c).forEach(function(k){ var l=c.leads[k]; if(!l.at) miss.push(k+"店 "+l.name); });
+    G_STORES.forEach(function(k){ ((c.staff||{})[k]||[]).forEach(function(x){ if(!x.at) miss.push(k+"店 "+x.name); }); });
     var txt="【"+f2.title+"】還沒確認："+(miss.length?miss.join("、"):"（全部都確認了）")+(f2.due?"\n請在 "+f2.due+" 前到公告簽收系統確認。":"");
     S.gCopyId=id; S.gCopyText=txt; try{ navigator.clipboard.writeText(txt); S.gMsgA="已複製未確認名單，可以直接貼到 LINE。"; }catch(_){ S.gMsgA="請長按下面的文字複製。"; }
     render(); return true;
