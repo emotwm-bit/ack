@@ -1729,7 +1729,7 @@ function gParse(wb, X){
   var info=(wb.Workbook&&wb.Workbook.Sheets)||[];
   var names=wb.SheetNames.filter(function(n,i){ return !(info[i]&&info[i].Hidden); });
   var grid=function(n){ return X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:null,blankrows:true}); };
-  var out={month:"", period:"", cols:[], halves:[], stores:[], sup:null, changes:[]}, errs=[], A=function(r){ return gStr(r&&r[0]); };
+  var out={month:"", period:"", cols:[], halves:[], stores:[], sup:null, changes:[]}, errs=[], notes=[], A=function(r){ return gStr(r&&r[0]); };
   names.forEach(function(n){
     var rows=grid(n), a1=A(rows[0]), m;
     if((m=a1.match(/(\d+)\s*月份目標\s*-\s*(\S+?店)/))){
@@ -1783,12 +1783,12 @@ function gParse(wb, X){
         if(num && typeof t.total[q]==="number" && Math.abs(sum-t.total[q])>0.001) errs.push(st.name+"「"+t.label+"」"+c+"：個人加總 "+sum+"，店合計卻是 "+t.total[q]+"。"); });
     });
     G_STORES.length && ["AQ","RT點"].forEach(function(k){ if(st.target[k]===undefined || st.target[k]==="") errs.push(st.name+"：讀不到店目標「"+k+"」。"); });
-    var full=st.tables[0]; if(full && full.total) out.cols.forEach(function(c,q){ var tv=st.target[c]; if(typeof tv==="number" && typeof full.total[q]==="number" && tv!==full.total[q]) errs.push(st.name+" "+c+"：店目標 "+tv+"，全月店合計卻是 "+full.total[q]+"。"); });
+    var full=st.tables[0]; if(full && full.total) out.cols.forEach(function(c,q){ var tv=st.target[c]; if(typeof tv==="number" && typeof full.total[q]==="number" && tv!==full.total[q]) notes.push(st.name+" "+c+"：店目標 "+tv+"，全月店合計 "+full.total[q]); });
   });
   out.halves=(out.stores[0]?out.stores[0].tables:[]).map(function(t){ return t.label; });
   var p1=(out.halves[1]||"").match(/(\d+\/\d+)\s*～/), p2=(out.halves[2]||"").match(/～\s*(\d+\/\d+)/); if(p1&&p2) out.period=p1[1]+"～"+p2[1];
   if(!out.sup) errs.push("找不到「區督導」目標分頁。");
-  return {data:out, errs:errs};
+  return {data:out, errs:errs, notes:notes};
 }
 
 /* ---------- 共用：表格、重點數字、異動 ---------- */
@@ -1962,6 +1962,7 @@ function vGoalAdmin(){
     if(e.fileName) h+='<div class="small"><b>'+esc(e.fileName)+'</b></div>';
     if(e.reading) h+='<div class="muted">讀取中…</div>';
     if(e.errs&&e.errs.length) h+='<div class="gerr">'+e.errs.map(esc).join("<br>")+'</div>';
+    if(e.notes&&e.notes.length) h+='<div class="muted small" style="margin:8px 0">店目標和全月店合計不同（設計如此，不影響上傳）：<br>'+e.notes.map(esc).join("<br>")+'</div>';
     if(d){
       h+='<div class="gtb"><table><tr><th>系統讀到的</th><th>RT 點</th><th>人數</th><th class="l">檢核</th></tr>';
       d.stores.forEach(function(s){ var bad=(e.errs||[]).some(function(x){ return x.indexOf(s.name)===0; }); h+='<tr><td>'+esc(s.name)+'</td><td>'+gFmtN(s.target["RT點"])+'</td><td>'+(s.tables[0]?s.tables[0].rows.length:0)+'</td><td class="l">'+(bad?'<span class="bad">✕ 有誤</span>':'<span class="pill done">✓ 加總正確</span>')+'</td></tr>'; });
@@ -2072,7 +2073,7 @@ function gFile(e){
   var ed=S.gEd; ed.reading=true; ed.errs=[]; ed.fileName=file.name; render();
   Promise.all([gLoadXlsx(), file.arrayBuffer()]).then(function(r){
     var X=r[0], wb=X.read(new Uint8Array(r[1]),{type:"array"}), p=gParse(wb, X);
-    ed.data=p.data; ed.errs=p.errs; ed.reading=false;
+    ed.data=p.data; ed.errs=p.errs; ed.notes=p.notes||[]; ed.reading=false;
     if(!gStr(ed.title) && p.data.month) ed.title=(ed.year||(new Date().getFullYear()-1911))+" 年 "+p.data.month+" 月 業績目標";
     S.gSel=""; S.gHalf=0;
   }).catch(function(er){ ed.reading=false; ed.data=null; ed.errs=["這個檔案讀不出來："+(er&&er.message||er)]; }).then(function(){ render(); });
