@@ -885,7 +885,7 @@ function dueInfo(raw){
   var k=Math.round((d.getTime()-t.getTime())/86400000);
   return {n:k, md:Number(p[1])+"/"+Number(p[2])+"（"+"日一二三四五六".charAt(d.getDay())+"）", text:k>0?"還剩 "+k+" 天":k===0?"今天截止":"已逾期 "+(-k)+" 天", late:k<0};
 }
-var TABS=[["log","公告總覽"],["draft","① 起草公告"],["edit","② 編輯公告"],["status","③ 簽收狀況"],["goal","④ 目標確認單"],["leads","人員名單"],["sop","流程說明"]];
+var TABS=[["log","公告總覽"],["goal","目標確認單"],["draft","① 起草公告"],["edit","② 編輯公告"],["status","③ 簽收狀況"],["leads","人員名單"],["sop","流程說明"]];
 function FREE_NOTE(){ var f=STORES.filter(function(s){ return isFree(s.id); }); return f.length ? '<div class="small muted">'+esc(f.map(function(s){ return s.name; }).join("、"))+'不受順序限制，公告一發布就可以簽。</div>' : ''; }
 
 /* ---------- 人員名單：新增、離職、改名、調單位、誰是率先簽收人 ---------- */
@@ -1066,10 +1066,23 @@ function nextStep(raw, a, total){
   if(!raw.sig) return {t:"等總經理簽核", cls:"w", btn:"去簽核"};
   return {t:"已簽核，還沒按發布", cls:"w", btn:"去發布"};
 }
+/* 公告總覽最上面：目標確認單的提醒卡（老闆進來第一眼就看得到） */
+function gLogCard(){
+  if(!GOAL_API) return "";
+  if(!S.gA){ if(!S.gALoading && !S.gAErr) setTimeout(gLoadAdmin,0); return ""; }
+  var fs=S.gA.forms||[], wait=fs.filter(function(f){ return f.status!=="approved"; }), run=fs.filter(function(f){ return f.status==="approved"; })[0];
+  var t, cls="";
+  if(wait.length){ t='有 <b>'+wait.length+' 份</b>目標確認單等總經理核定：'+esc(wait[0].title); cls=" gwait"; }
+  else if(run){ var sd=0, sn=0, need=gNeed(run.chain), n=need.filter(function(k){ return run.chain.leads[k].at; }).length+(run.chain.top.at?1:0);
+    G_STORES.forEach(function(k){ ((run.chain.staff||{})[k]||[]).forEach(function(x){ sn++; if(x.at) sd++; }); });
+    t='目標確認單「'+esc(run.title)+'」　主管確認 '+n+' / '+(need.length+1)+'・同仁 '+sd+' / '+sn; }
+  else t='目標確認單：目前沒有等核定的單。每月上傳目標 Excel 後，從這裡進去核定。';
+  return '<div class="panel gcardlog'+cls+'"><div class="row" style="justify-content:space-between;align-items:center;gap:10px"><div class="small" style="flex:1;min-width:0">'+t+'</div><button id="btn-goal-go" class="btn sm" data-act="tab" data-tab="goal">'+(wait.length?'去核定':'目標確認單')+'</button></div></div>';
+}
 function vLog(){
   var total=totalStaff();
   var list=mem.anns.slice().sort(function(x,y){ var px=x.status==="published"?1:0, py=y.status==="published"?1:0; return px-py || String(y.date).localeCompare(String(x.date)); });
-  var h='<div class="panel"><div class="row" style="justify-content:space-between;align-items:center"><h2>公告總覽</h2><div class="row"><button id="btn-todraft" class="btn ghost sm" data-act="tab" data-tab="draft">用 AI 起草一則</button><button id="btn-new" class="btn sm" data-act="newAnn">直接新增公告</button></div></div>';
+  var h=gLogCard()+'<div class="panel"><div class="row" style="justify-content:space-between;align-items:center"><h2>公告總覽</h2><div class="row"><button id="btn-todraft" class="btn ghost sm" data-act="tab" data-tab="draft">用 AI 起草一則</button><button id="btn-new" class="btn sm" data-act="newAnn">直接新增公告</button></div></div>';
   h+='<div class="small muted">每一則公告做到哪裡、下一步是什麼，都在這裡。還沒發布的排在前面。</div>';
   if(!list.length) return h+'<div class="muted">還沒有公告。按右上角開始第一則。</div></div>';
   h+='<div class="scroll"><table class="ltab"><thead><tr><th>公告</th><th>狀態</th><th>下一步</th><th>截止日</th><th></th></tr></thead><tbody>';
@@ -1089,7 +1102,7 @@ function openEditor(id){
   S.ed = r ? {id:r.id, title:r.title, level:r.level, date:r.date, by:r.by, no:r.no||"", src:r.src, qsrc:r.qsrc}
            : {id:null, title:"", level:"重大公告", date:today(), by:"營運管理部", no:nextNo(), src:"條：標籤｜這一條的標題\n✓ 要做的事，【重點字】用括號框起來\n✕ 不可以做的事\n⚠ 違反的後果\n原文：這一條的公告原文", qsrc:"題：用門市會遇到的情境出題？\n對：正確答案\n錯：錯誤答案\n錯：錯誤答案\n條：1"};
   S.ed.sig = r&&r.sig ? r.sig : ""; S.ed.sigAt = r&&r.sigAt ? r.sigAt : 0; S.ed.sigNew=false; S.ed.resign=false; S.ed.changeSig=false; S.ed.dirty=false;
-  S.ed.mode = modeOf(r); S.ed.due = r&&r.due ? r.due : "";
+  S.ed.mode = modeOf(r); S.ed.due = r&&r.due ? r.due : ""; S.gmNote="";
 }
 /* 還沒按儲存的修改，先在這台裝置留一份，重新整理或不小心關掉都拿得回來 */
 var EBK="ym-ack-edbak", EDF=["title","level","date","by","no","src","qsrc","due"];
@@ -1210,6 +1223,8 @@ function paintSign(msg){
     h+='<label class="f" for="gm-pin">'+(gm?'原本的核定密碼':'設定核定密碼（4 到 8 位數字，只有總經理知道）')+'<input type="password" inputmode="numeric" autocomplete="off" id="gm-pin"></label>';
     h+='<div class="row"><button id="btn-gmclear" class="btn quiet sm" data-act="gmClear">清除</button><button class="btn quiet sm" data-act="sigUp" data-cv="gmsig">上傳簽名圖檔</button><button id="btn-gmsave" class="btn sm" data-act="gmSave" disabled>留存簽名</button>'+(gm?'<button id="btn-gmcancel" class="btn quiet sm" data-act="gmCancel">取消</button>':'')+'</div>';
   }
+  if(LIVE && e.id && !e.dirty && !approved) h+='<div class="row" style="margin-top:6px"><button id="btn-notifygm" class="btn quiet sm" data-act="notifyGmAnn">LINE 通知老闆來簽核</button></div><div class="small muted">按了會用「倚盟小幫手」私訊老闆。要先按過「存成草稿」。</div>';
+  if(S.gmNote) h+='<div class="small" style="color:var(--ok);font-weight:700">'+esc(S.gmNote)+'</div>';
   if(msg) h+='<div class="small" id="gm-msg" style="color:var(--seal);font-weight:700">'+esc(msg)+'</div>';
   box.innerHTML=h; S.gmInk=false;
   mountSig("gmsig", function(){ S.gmInk=true; var b=document.getElementById("btn-gmsave"); if(b) b.disabled=false; var hn=document.getElementById("gmsig-hint"); if(hn) hn.hidden=true; });
@@ -1585,7 +1600,7 @@ var ERR={code:"通行碼不正確，請再輸入一次。", nocode:"系統還沒
   version:"這則公告剛剛改版了，請重新整理頁面再讀一次。", who:"名單裡找不到你的名字，請通知營運管理部。", ann:"這則公告已經不在發布中，請重新整理頁面。", sig:"簽名沒有成功讀取，請清除後重簽。", sigbig:"簽名檔太大，請清除後簽小一點。",
   gate1:"要等區督導簽收之後才能開始，請回到首頁按「重新整理」。", gate2:"要等本門市主管簽收之後才能開始，請回到首頁按「重新整理」。",
   dup:"這個單位已經有同名的人。", published:"已發布的公告不能刪除。", haslog:"這個人已經簽過公告，紀錄是用原本的名字記的，不能直接改名。", unit:"找不到這個單位。", name:"姓名不能空白，也不能有冒號、逗號這類符號。", op:"這個動作系統不認得，請重新整理頁面再試。",
-  pin:"核定密碼不正確。", pinfmt:"核定密碼請輸入 4 到 8 位數字。", nosig:"這則公告還沒有總經理核定，不能發布。", nogm:"還沒有留存總經理簽名。",
+  pin:"核定密碼不正確。", pinfmt:"核定密碼請輸入 4 到 8 位數字。", nosig:"這則公告還沒有總經理核定，不能發布。", nogm:"還沒有留存總經理簽名。", nonotify:"還沒接上小幫手：請到 Apps Script「指令碼屬性」加 CAL_API 和 NOTIFY_KEY。", nobind:"老闆還沒綁定小幫手：請老闆私訊倚盟小幫手「我是 老闆」。", notifyfail:"LINE 通知沒送成功，請稍後再試。", toofast:"剛剛已經通知過了，請等一分鐘再按。", notitle:"這則還沒有標題，請先儲存。",
   aikey:"AI 還沒設定好：請營運管理部到 Apps Script 的「指令碼屬性」設定 ANTHROPIC_API_KEY。", aiauth:"AI 拒絕了金鑰，請檢查金鑰有沒有貼對。", aipay:"AI 帳戶餘額不足，請到 Anthropic 後台儲值。", aibusy:"AI 現在太忙，請等一分鐘再按一次。", ailimit:"AI 這段時間用太多次了，請過幾個小時再試。", aitoo:"對話太長了，請按「重新開始」。", aibad:"送出的內容不對，請按「重新開始」。"};
 function errText(e){ var c=e&&e.code; if(c&&ERR[c]) return ERR[c]; if(c==="server") return "系統忙碌中，請再試一次。"+(e.msg?"（"+e.msg+"）":""); return "連不上系統，請檢查網路後再試一次。"; }
 function api(action, data){
@@ -1965,7 +1980,7 @@ function gDoSign(){
 /* ---------- 後台：④ 目標確認單 ---------- */
 function gLoadAdmin(){
   if(!GOAL_API || S.gALoading) return; S.gALoading=true; S.gAErr="";
-  gapi("gAdmin",{}).then(function(j){ S.gA=j; }).catch(function(e){ S.gAErr=gErr(e); S.gA=S.gA||null; }).then(function(){ S.gALoading=false; if(S.view==="admin"&&S.adminTab==="goal") render(); });
+  gapi("gAdmin",{}).then(function(j){ S.gA=j; }).catch(function(e){ S.gAErr=gErr(e); S.gA=S.gA||null; }).then(function(){ S.gALoading=false; if(S.view==="admin"&&(S.adminTab==="goal"||S.adminTab==="log")) render(); });
 }
 function gSigners(){
   var a=S.gA||{}, h='<div class="gorder"><span class="t">① 總經理核定</span><i>→</i><span class="'+(a.top?'t':'x')+'">② 區督導 '+esc(a.top||"（未設定）")+'</span><i>→</i>';
@@ -2017,6 +2032,7 @@ function vGoalAdmin(){
   if(!GOAL_API) return h+'<div class="panel"><h2>目標確認單要連上資料庫才能用</h2><p>現在是示範模式（還沒接資料庫），上線後這裡就能使用。</p></div>';
   if(!S.gA){ if(!S.gALoading && !S.gAErr) setTimeout(gLoadAdmin,0); return h+'<div class="panel">'+(S.gAErr?'<div class="gerr">'+esc(S.gAErr)+'</div><div class="row"><button class="btn sm" data-act="gReload">再試一次</button></div>':'<span class="muted">讀取中…</span>')+'</div>'; }
   if(S.gMsgA) h+='<div class="note" style="color:var(--ok);background:var(--ok-soft)">'+esc(S.gMsgA)+'</div>';
+  if(S.gMsgE) h+='<div class="gerr">'+esc(S.gMsgE)+'</div>';
   var a=S.gA, e=S.gEd;
   if(e){
     var d=e.data;
@@ -2058,7 +2074,7 @@ function vGoalAdmin(){
       h+=gStatusRows(f);
       h+='<div class="row"><button class="btn sm" data-act="gCopy" data-id="'+f.id+'">複製未確認名單</button>'+(!signed?'<button class="btn quiet sm" data-act="gEdit" data-id="'+f.id+'">修改（要重新核定）</button>':'')+'</div>';
     } else {
-      h+='<div class="row"><button id="g-gm-'+f.id+'" class="btn sm" data-act="gGmOpen" data-id="'+f.id+'">'+(S.gGm===f.id?'收合':'總經理核定')+'</button><button class="btn quiet sm" data-act="gEdit" data-id="'+f.id+'">修改</button>'
+      h+='<div class="row"><button id="g-gm-'+f.id+'" class="btn sm" data-act="gGmOpen" data-id="'+f.id+'">'+(S.gGm===f.id?'收合':'總經理核定')+'</button><button class="btn quiet sm" data-act="gNotifyGm" data-id="'+f.id+'">LINE 通知老闆核定</button><button class="btn quiet sm" data-act="gEdit" data-id="'+f.id+'">修改</button>'
         +(S.gDel===f.id?'<button class="btn sm" style="background:var(--seal)" data-act="gDelYes" data-id="'+f.id+'">確定刪除</button><button class="btn quiet sm" data-act="gDelNo">取消</button>':'<button class="btn quiet sm" data-act="gDelAsk" data-id="'+f.id+'">刪除</button>')+'</div>';
       if(S.gGm===f.id) h+=gGmPanel(f);
     }
@@ -2090,12 +2106,18 @@ function gClick(act, t){
   }
   if(act==="gSave"){
     var e=S.gEd; if(!e||!e.data) return true; e.busy=true; render();
-    gapi("gSaveForm",{form:{id:e.id, title:gStr(e.title), due:e.due||"", data:e.data}}).then(function(){ S.gEd=null; S.gMsgA="已存成草稿。請總經理在下面按「總經理核定」。"; S.gA=null; gLoadAdmin(); })
+    gapi("gSaveForm",{form:{id:e.id, title:gStr(e.title), due:e.due||"", data:e.data}}).then(function(){ S.gEd=null; S.gMsgA="已存成草稿。可以按「LINE 通知老闆核定」，或請總經理自己在下面按「總經理核定」。"; S.gA=null; gLoadAdmin(); })
       .catch(function(er){ e.busy=false; e.errs=[gErr(er)]; render(); });
     return true;
   }
   if(act==="gDelAsk"){ S.gDel=id; render(); return true; }
   if(act==="gDelNo"){ S.gDel=null; render(); return true; }
+  if(act==="gNotifyGm"){
+    var nf=(S.gA&&S.gA.forms||[]).filter(function(x){ return x.id===id; })[0]; if(!nf) return true;
+    t.disabled=true; t.textContent="傳送中…"; S.gMsgA=""; S.gMsgE="";
+    gapi("notifyGm",{kind:"goal", title:nf.title}).then(function(){ S.gMsgA="已用 LINE 通知老闆來核定。"; }).catch(function(e){ S.gMsgE=gErr(e); }).then(function(){ S.noScroll=true; render(); S.noScroll=false; });
+    return true;
+  }
   if(act==="gDelYes"){ gapi("gDelete",{id:id}).then(function(){ S.gDel=null; S.gMsgA="已刪除。"; S.gA=null; gLoadAdmin(); }).catch(function(e){ S.gDel=null; alertG(gErr(e)); render(); }); return true; }
   if(act==="gGmOpen"){ S.gGm = S.gGm===id ? null : id; S.gGmMsg=""; S.gGmChange=false; S.noScroll=true; render(); S.noScroll=false; return true; }
   if(act==="gGmClose"){ S.gGm=null; S.gGmMsg=""; render(); return true; }
@@ -2321,6 +2343,11 @@ document.addEventListener("click",function(e){
       return;
     }
     if(gu){ mem.gm={sig:gu, pin: mem.gm?mem.gm.pin:pinHash(pin0)}; save(); S.ed.changeSig=false; paintSign(); paintPreview(); }
+  }
+  else if(act==="notifyGmAnn"){
+    if(!LIVE || !S.ed) return;
+    t.disabled=true; t.textContent="傳送中…"; S.gmNote="";
+    api("notifyGm",{kind:"ann", title:S.ed.title}).then(function(){ S.gmNote="已用 LINE 通知老闆。"; paintSign(); }, function(e){ paintSign(errText(e)); });
   }
   else if(act==="gmApprove"){
     var pin1=(document.getElementById("gm-pin")||{}).value||"";
