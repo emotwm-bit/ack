@@ -2072,11 +2072,15 @@ function vGoalAdmin(){
     h+='<h2>'+esc(f.title)+'</h2>';
     if(f.status==="approved"){
       h+=gStatusRows(f);
-      h+='<div class="row"><button class="btn sm" data-act="gCopy" data-id="'+f.id+'">複製未確認名單</button>'+(!signed?'<button class="btn quiet sm" data-act="gEdit" data-id="'+f.id+'">修改（要重新核定）</button>':'')+'</div>';
+      h+='<div class="row"><button class="btn sm" data-act="gShow" data-id="'+f.id+'">'+(S.gShow===f.id?'收合目標內容':'看目標內容')+'</button><button class="btn sm" data-act="gCopy" data-id="'+f.id+'">複製未確認名單</button>'+(!signed?'<button class="btn quiet sm" data-act="gEdit" data-id="'+f.id+'">修改（要重新核定）</button>':'')+'</div>';
     } else {
-      h+='<div class="row"><button id="g-gm-'+f.id+'" class="btn sm" data-act="gGmOpen" data-id="'+f.id+'">'+(S.gGm===f.id?'收合':'總經理核定')+'</button><button class="btn quiet sm" data-act="gNotifyGm" data-id="'+f.id+'">LINE 通知老闆核定</button><button class="btn quiet sm" data-act="gEdit" data-id="'+f.id+'">修改</button>'
+      h+='<div class="row"><button id="g-gm-'+f.id+'" class="btn sm" data-act="gGmOpen" data-id="'+f.id+'">'+(S.gGm===f.id?'收合':'總經理核定')+'</button><button class="btn quiet sm" data-act="gShow" data-id="'+f.id+'">'+(S.gShow===f.id?'收合目標內容':'看目標內容')+'</button><button class="btn quiet sm" data-act="gNotifyGm" data-id="'+f.id+'">LINE 通知老闆核定</button><button class="btn quiet sm" data-act="gEdit" data-id="'+f.id+'">修改</button>'
         +(S.gDel===f.id?'<button class="btn sm" style="background:var(--seal)" data-act="gDelYes" data-id="'+f.id+'">確定刪除</button><button class="btn quiet sm" data-act="gDelNo">取消</button>':'<button class="btn quiet sm" data-act="gDelAsk" data-id="'+f.id+'">刪除</button>')+'</div>';
       if(S.gGm===f.id) h+=gGmPanel(f);
+    }
+    if(S.gShow===f.id){
+      if(f.data && (f.data.stores||[]).length){ var vs=S.gSel||f.data.stores[0].key; h+='<div style="margin-top:12px">'+gSelTabs(f.data, vs, true)+'<div style="display:flex;flex-direction:column;gap:12px;margin-top:10px">'+gBody(f.data, vs, S.gHalf||0, "ga")+'</div></div>'; }
+      else h+='<div class="panel muted">這份沒有目標內容。</div>';
     }
     if(S.gCopyId===f.id && S.gCopyText) h+='<textarea class="copyout" readonly>'+esc(S.gCopyText)+'</textarea>';
     h+='</div>';
@@ -2091,6 +2095,7 @@ function gAfterRender(){
 function gClick(act, t){
   var id=t.getAttribute("data-id");
   if(act==="gOpen"){ S.gId=id; S.gSel=""; S.gHalf=0; S.gChk={}; S.gMsg=""; S.view="goal"; render(); return true; }
+  if(act==="gShow"){ S.gShow = S.gShow===id ? null : id; S.gSel=""; S.gHalf=0; S.noScroll=true; render(); S.noScroll=false; return true; }
   if(act==="gSel"){ S.gSel=t.getAttribute("data-k"); S.gHalf=0; S.noScroll=true; render(); S.noScroll=false; return true; }
   if(act==="gHalf"){ S.gHalf=Number(t.getAttribute("data-i"))||0; S.noScroll=true; render(); S.noScroll=false; return true; }
   if(act==="gSigClear"){ S.noScroll=true; render(); S.noScroll=false; return true; }
