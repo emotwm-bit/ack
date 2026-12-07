@@ -1214,13 +1214,13 @@ function paintSign(msg){
     h+='<div class="row"><button id="btn-gmre" class="btn quiet sm" data-act="gmResign">重新簽核</button>'+(gm?'<button id="btn-gmchg" class="btn quiet sm" data-act="gmChange">更換留存的簽名</button>':'')+'</div>';
   } else if(gm && !e.changeSig){
     h+='<div class="small muted">條文和題目都確定後，輸入核定密碼，按「確定簽核」。留存的簽名會自動放到這則公告的核定欄。</div>';
-    h+='<label class="f" for="gm-pin">核定密碼<input type="password" inputmode="numeric" autocomplete="off" id="gm-pin"></label>';
+    h+='<label class="f" for="gm-pin">核定密碼（4 到 8 位數字）<input type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="4～8 位數字" id="gm-pin"></label>';
     h+='<div class="row"><button id="btn-gmapprove" class="btn grow" data-act="gmApprove">確定簽核</button></div>';
     h+='<div class="row"><button id="btn-gmchg" class="btn quiet sm" data-act="gmChange">更換留存的簽名</button></div>';
   } else {
     h+='<div class="small muted">'+(gm?'請簽下新的簽名，並輸入原本的核定密碼。':'第一次使用，請先留存簽名並設定核定密碼。之後每則公告只要輸入密碼、按「確定簽核」，簽名就會出現。')+'</div>';
     h+='<div class="signbox"><canvas id="gmsig" aria-label="總經理簽名區"></canvas><div class="hint" id="gmsig-hint">總經理請在這裡簽名</div></div>';
-    h+='<label class="f" for="gm-pin">'+(gm?'原本的核定密碼':'設定核定密碼（4 到 8 位數字，只有總經理知道）')+'<input type="password" inputmode="numeric" autocomplete="off" id="gm-pin"></label>';
+    h+='<label class="f" for="gm-pin">'+(gm?'原本的核定密碼（4 到 8 位數字）':'設定核定密碼（4 到 8 位數字，只有總經理知道）')+'<input type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="4～8 位數字" id="gm-pin"></label>';
     h+='<div class="row"><button id="btn-gmclear" class="btn quiet sm" data-act="gmClear">清除</button><button class="btn quiet sm" data-act="sigUp" data-cv="gmsig">上傳簽名圖檔</button><button id="btn-gmsave" class="btn sm" data-act="gmSave" disabled>留存簽名</button>'+(gm?'<button id="btn-gmcancel" class="btn quiet sm" data-act="gmCancel">取消</button>':'')+'</div>';
   }
   if(LIVE && e.id && !e.dirty && !approved) h+='<div class="row" style="margin-top:6px"><button id="btn-notifygm" class="btn quiet sm" data-act="notifyGmAnn">LINE 通知老闆來簽核</button></div><div class="small muted">按了會用「倚盟小幫手」私訊老闆。要先按過「存成草稿」。</div>';
@@ -2015,13 +2015,13 @@ function gGmPanel(f){
   h+='<div class="panel gmsign"><b>總經理核定</b><div class="small">核定後，區督導才能開始確認，接著是五家店的店經理，最後是店內同仁。</div>'+gSigners();
   if(a.gmSet && !S.gGmChange){
     h+='<div class="small muted">看完目標後，輸入核定密碼，按「確定核定」。留存的簽名會自動放進這份確認單。</div>';
-    h+='<label class="f" for="g-pin">核定密碼<input type="password" inputmode="numeric" autocomplete="off" id="g-pin"></label>';
+    h+='<label class="f" for="g-pin">核定密碼（4 到 8 位數字）<input type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="4～8 位數字" id="g-pin"></label>';
     h+='<div class="row"><button id="g-approve" class="btn grow" data-act="gApprove" data-id="'+f.id+'">確定核定</button><button class="btn quiet sm" data-act="gGmClose">退回修改</button></div>';
     h+='<div class="row"><button id="g-gmchg" class="btn quiet sm" data-act="gGmChange">更換留存的簽名</button></div>';
   } else {
     h+='<div class="small muted">'+(a.gmSet?'請簽下新的簽名，並輸入原本的核定密碼。':'第一次使用，請先留存簽名並設定核定密碼。之後每個月只要輸入密碼、按「確定核定」，簽名就會出現。')+'</div>';
     h+='<div class="signbox"><canvas id="ggmsig" aria-label="總經理簽名區"></canvas><div class="hint" id="ggmsig-hint">總經理請在這裡簽名</div></div>';
-    h+='<label class="f" for="g-pin">'+(a.gmSet?'原本的核定密碼':'設定核定密碼（4 到 8 位數字，只有總經理知道）')+'<input type="password" inputmode="numeric" autocomplete="off" id="g-pin"></label>';
+    h+='<label class="f" for="g-pin">'+(a.gmSet?'原本的核定密碼（4 到 8 位數字）':'設定核定密碼（4 到 8 位數字，只有總經理知道）')+'<input type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="4～8 位數字" id="g-pin"></label>';
     h+='<div class="row"><button class="btn quiet sm" data-act="gGmClear">清除</button><button class="btn quiet sm" data-act="sigUp" data-cv="ggmsig">上傳簽名圖檔</button><button id="g-gmsave" class="btn sm" data-act="gGmSave" disabled>留存簽名</button>'+(a.gmSet?'<button class="btn quiet sm" data-act="gGmCancel">取消</button>':'')+'</div>';
   }
   if(S.gGmMsg) h+='<div class="gerr">'+esc(S.gGmMsg)+'</div>';
