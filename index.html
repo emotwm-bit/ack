@@ -156,7 +156,15 @@ ol.croute li span{padding-top:2px}
 .tabs{display:flex;gap:20px;border-bottom:1px solid var(--line);overflow-x:auto}
 .tabs button{font:inherit;font-size:16px;background:none;border:0;border-bottom:3px solid transparent;color:var(--muted);padding:10px 2px;cursor:pointer;white-space:nowrap}
 .tabs button.dirty::after{content:"未儲存";margin-left:6px;font-size:12px;font-weight:700;color:var(--seal);background:var(--seal-soft);border-radius:999px;padding:1px 8px}
-.tabs button[aria-selected="true"]{color:var(--ink);font-weight:700;border-bottom-color:var(--accent)}
+.tabs button[aria-selected="true"]{color:var(--accent);font-weight:700;border-bottom-color:var(--accent);background:var(--accent-soft)}
+.tabs{gap:6px;border-bottom:2px solid var(--line)}
+.tabs button{font-size:17px;font-weight:700;padding:11px 20px;border-radius:10px 10px 0 0;margin-bottom:-2px;border-bottom-width:4px}
+.tabs button.minor{font-size:14px;font-weight:500;padding:11px 12px}
+.tabs button.minor[aria-selected="true"]{font-weight:700}
+.subbar{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+.backlnk{font:inherit;font-size:15px;font-weight:700;color:var(--accent);background:none;border:0;padding:6px 2px;cursor:pointer}
+.subnow{font-size:17px;font-weight:700}
+.dirtybadge{font-size:12px;font-weight:700;color:var(--seal);background:var(--seal-soft);border-radius:999px;padding:1px 8px}
 .sum{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-end}
 .sum .big{font-family:var(--display);font-weight:900;font-size:40px;line-height:1;font-variant-numeric:tabular-nums}
 .sum .big small{font-size:18px;color:var(--muted);font-family:var(--body);font-weight:500}
@@ -416,8 +424,8 @@ td.nw,span.nw{white-space:nowrap}
 @media (max-width:900px){th,td{padding:10px 8px}}
 /* 手機：分頁改成兩排按鈕，表格改成一人一格往下排，不用左右滑 */
 @media (max-width:640px){
-  .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;border-bottom:0;overflow:visible}
-  .tabs button{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:10px 2px;font-size:15px}
+  .tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;border-bottom:0;overflow:visible}
+  .tabs button,.tabs button.minor{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:10px 2px;font-size:14px;font-weight:700;margin-bottom:0}
   .tabs button[aria-selected="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
   .tabs button.dirty::after{content:"●";background:none;padding:0;margin-left:3px}
   .panel{padding:16px}
@@ -888,7 +896,9 @@ function dueInfo(raw){
   var k=Math.round((d.getTime()-t.getTime())/86400000);
   return {n:k, md:Number(p[1])+"/"+Number(p[2])+"（"+"日一二三四五六".charAt(d.getDay())+"）", text:k>0?"還剩 "+k+" 天":k===0?"今天截止":"已逾期 "+(-k)+" 天", late:k<0};
 }
-var TABS=[["log","公告總覽"],["goal","目標確認單"],["draft","① 起草公告"],["edit","② 編輯公告"],["status","③ 簽收狀況"],["leads","人員名單"],["sop","流程說明"]];
+var TABS=[["log","公告"],["goal","目標確認單"],["leads","人員名單"],["sop","說明"]];
+var ANNTABS={log:1,draft:1,edit:1,status:1};
+var SUBNAME={draft:"用 AI 起草",edit:"編輯公告",status:"簽收狀況"};
 function FREE_NOTE(){ var f=STORES.filter(function(s){ return isFree(s.id); }); return f.length ? '<div class="small muted">'+esc(f.map(function(s){ return s.name; }).join("、"))+'不受順序限制，公告一發布就可以簽。</div>' : ''; }
 
 /* ---------- 人員名單：新增、離職、改名、調單位、誰是率先簽收人 ---------- */
@@ -968,8 +978,14 @@ function rosterDo(op, sid, nm, to){
 
 function vAdmin(){
   var h='<div><h1 style="margin-bottom:12px">管理後台</h1><div class="tabs" role="tablist">';
-  TABS.forEach(function(t){ h+='<button id="tab-'+t[0]+'" role="tab" data-act="tab" data-tab="'+t[0]+'" aria-selected="'+(S.adminTab===t[0])+'" class="'+(t[0]==="edit"&&S.ed&&S.ed.dirty?'dirty':'')+(t[0]==="leads"?' tabgap':'')+'">'+t[1]+'</button>'; });
-  h+='</div></div>';
+  TABS.forEach(function(t){
+    var on=t[0]==="log" ? !!ANNTABS[S.adminTab] : S.adminTab===t[0];
+    var dirty=t[0]==="log" && S.ed && S.ed.dirty && S.adminTab!=="edit";
+    h+='<button id="tab-'+t[0]+'" role="tab" data-act="tab" data-tab="'+t[0]+'" aria-selected="'+on+'" class="'+(dirty?'dirty':'')+(t[0]==="leads"?' tabgap':'')+(t[0]==="leads"||t[0]==="sop"?' minor':'')+'">'+t[1]+'</button>';
+  });
+  h+='</div>';
+  if(SUBNAME[S.adminTab]){ h+='<div class="subbar"><button id="btn-backlog" class="backlnk" data-act="tab" data-tab="log">← 回公告清單</button><span class="subnow">'+SUBNAME[S.adminTab]+'</span>'+(S.adminTab==="edit"&&S.ed&&S.ed.dirty?'<span class="dirtybadge">未儲存</span>':'')+'</div>'; }
+  h+='</div>';
   if(S.ask) h+='<div class="ask" role="dialog" aria-modal="true" aria-labelledby="ask-h"><div class="panel"><h2 id="ask-h">有修改還沒儲存</h2><p>「'+esc((S.ed&&S.ed.title)||"未命名公告")+'」改過的內容還沒儲存。換到別則公告，這些修改就不見了。</p><div class="row"><button id="btn-askback" class="btn grow" data-act="askBack">回去儲存</button><button id="btn-askgo" class="btn quiet" data-act="askGo">不要這些修改</button></div></div></div>';
   if(S.msg){ h+='<div class="note" style="color:var(--ok);background:var(--ok-soft)">'+esc(S.msg)+'</div>'; }
   if(S.adminTab==="status") return h+vStatus();
@@ -1116,7 +1132,8 @@ function gLogCard(){
 function vLog(){
   var total=totalStaff();
   var list=mem.anns.slice().sort(function(x,y){ var px=x.status==="published"?1:0, py=y.status==="published"?1:0; return px-py || String(y.date).localeCompare(String(x.date)); });
-  var h=gLogCard()+'<div class="panel"><div class="row" style="justify-content:space-between;align-items:center"><h2>公告總覽</h2><div class="row"><button id="btn-todraft" class="btn ghost sm" data-act="tab" data-tab="draft">用 AI 起草一則</button><button id="btn-new" class="btn sm" data-act="newAnn">直接新增公告</button></div></div>';
+  var h=gLogCard()+'<div class="panel"><div class="row" style="justify-content:space-between;align-items:center"><h2>公告</h2><div class="row"><button id="btn-todraft" class="btn ghost sm" data-act="tab" data-tab="draft">用 AI 起草</button><button id="btn-new" class="btn sm" data-act="newAnn">＋ 新增公告</button></div></div>';
+  if(S.ed && S.ed.dirty) h+='<div class="note" style="background:var(--seal-soft);color:var(--seal)">「'+esc(S.ed.title||"未命名公告")+'」有修改還沒儲存。 <button id="btn-backedit" class="btn sm" data-act="tab" data-tab="edit">回去編輯</button></div>';
   h+='<div class="small muted">每一則公告做到哪裡、下一步是什麼，都在這裡。還沒發布的排在前面。</div>';
   if(!list.length) return h+'<div class="muted">還沒有公告。按右上角開始第一則。</div></div>';
   h+='<div class="scroll"><table class="ltab"><thead><tr><th>公告</th><th>狀態</th><th>下一步</th><th>截止日</th><th></th></tr></thead><tbody>';
