@@ -576,7 +576,7 @@ function parseClauses(src){
   return out;
 }
 function parseQuiz(src){
-  var out=[], cur=null;
+  var out=[], cur=null; if(/^\s*不出題目\s*$/m.test(String(src||""))) out.noQuiz=true;   /* 這則公告選「不出題目」 */
   String(src||"").split(/\r?\n/).forEach(function(line){
     var s=line.trim(), m; if(!s) return;
     if((m=s.match(/^題[：:]\s*(.*)$/))){ cur={q:m[1], ok:[], wrong:[], c:null}; out.push(cur); return; }
@@ -629,7 +629,7 @@ function check(clauses, quiz){
     if(c.items.length>4) w.push("第 "+(i+1)+" 條有 "+c.items.length+" 個重點，建議拆成兩條。");
     if(c.items.length && !c.items.some(function(it){return /【.+?】/.test(it.t);})) w.push("第 "+(i+1)+" 條沒有用【】標出重點字。");
   });
-  if(!quiz.length) e.push("還沒有題目。用「題：」開頭寫第一題。");
+  if(!quiz.length && !quiz.noQuiz) e.push("還沒有題目。用「題：」開頭寫第一題。");
   quiz.forEach(function(q,i){
     var n="第 "+(i+1)+" 題";
     if(!q.q) e.push(n+"沒有題目文字。");
@@ -787,7 +787,7 @@ function vHome(){
              : r ? '<span class="pill doing">閱讀中</span>' : '<span class="pill todo">尚未閱讀</span>';
     h+='<div class="panel ann"><div class="meta"><span class="pill tag">'+esc(a.level)+'</span><span>'+fmtDate(a.date)+' 發布</span>'+pill+'</div>';
     h+='<h2>'+esc(a.title)+'</h2>';
-    h+='<div class="small muted">共 '+a.clauses.length+' 條，讀完回答 '+a.quiz.length+' 題，全對後簽名。大約 5 分鐘。</div>';
+    h+='<div class="small muted">共 '+a.clauses.length+' 條，'+(a.quiz.length?'讀完回答 '+a.quiz.length+' 題，全對後簽名。大約 5 分鐘。':'讀完就簽名。大約 2 分鐘。')+'</div>';
     var di=dueInfo(raw);
     if(di && !done) h+='<div class="'+(di.late?'dueline late':'dueline')+'">請在 '+di.md+'前簽完（'+di.text+'）</div>';
     var g=gateFor(a,me);
@@ -849,11 +849,11 @@ function vFail(){
 function vSign(){
   var a=S.A, me=mem.me, st=storeOf(me.store);
   var h='<div class="narrow">'+stepsHtml(a,"sign");
-  h+='<div class="stepline"><span>'+a.quiz.length+' 題全部答對</span><span>最後一步：簽名</span></div>';
+  h+='<div class="stepline"><span>'+(a.quiz.length?a.quiz.length+' 題全部答對':'條文都讀完了')+'</span><span>最後一步：簽名</span></div>';
   var g=gateFor(a,me), boss = !!g && (g.role==="top" || g.role==="lead");
   h+='<div class="panel"><h2>'+(boss?"主管簽收確認":"簽收確認")+'</h2>';
   if(g && !boss) h+=chainLines(g);
-  h+='<p class="declare">本人 <b>'+esc(me.name)+'</b>（'+esc(st.name)+'）已逐條閱讀「'+esc(a.title)+'」共 '+a.clauses.length+' 條，並通過 '+a.quiz.length+' 題問答，了解內容'+(boss?'，並<b>承諾帶領同仁確實執行</b>。':'並願意遵守。')+'</p>';
+  h+='<p class="declare">本人 <b>'+esc(me.name)+'</b>（'+esc(st.name)+'）已逐條閱讀「'+esc(a.title)+'」共 '+a.clauses.length+' 條，'+(a.quiz.length?'並通過 '+a.quiz.length+' 題問答，':'')+'了解內容'+(boss?'，並<b>承諾帶領同仁確實執行</b>。':'並願意遵守。')+'</p>';
   h+='<div class="signbox"><canvas id="sig" aria-label="簽名區"></canvas><div class="hint" id="sig-hint">請用觸控筆或手指在這裡簽名</div></div>';
   h+='<div class="row"><button id="btn-clear" class="btn quiet" data-act="clearSig">清除重簽</button><button id="btn-sign" class="btn grow" data-act="sign" disabled>確認簽收</button></div><div id="sign-msg" class="small" style="color:var(--seal);font-weight:700" hidden></div></div></div>';
   return h;
@@ -1122,7 +1122,7 @@ function vLog(){
   h+='<div class="scroll"><table class="ltab"><thead><tr><th>公告</th><th>狀態</th><th>下一步</th><th>截止日</th><th></th></tr></thead><tbody>';
   list.forEach(function(raw){
     var a=compile(raw), pub=a.status==="published", nx=nextStep(raw,a,total), di=dueInfo(raw);
-    h+='<tr><td><span class="pill tag">'+esc(a.level)+'</span> <span class="small muted">'+esc(a.no||"")+' 號・'+MODE_NAME[modeOf(raw)]+'</span><br><b>'+esc(a.title)+'</b><br><span class="small muted">'+fmtDate(a.date)+(pub?" 發布":" 預定發布")+'・'+a.clauses.length+' 條／'+a.quiz.length+' 題</span></td>';
+    h+='<tr><td><span class="pill tag">'+esc(a.level)+'</span> <span class="small muted">'+esc(a.no||"")+' 號・'+MODE_NAME[modeOf(raw)]+'</span><br><b>'+esc(a.title)+'</b><br><span class="small muted">'+fmtDate(a.date)+(pub?" 發布":" 預定發布")+'・'+a.clauses.length+' 條／'+(a.quiz.noQuiz?'不出題':a.quiz.length+' 題')+'</span></td>';
     h+='<td>'+(pub?'<span class="pill done">已發布</span><br><span class="small muted nw">第 '+a.version+' 版</span>':'<span class="pill draft">草稿</span>')+(raw.updatedAt?'<br><span class="small muted nw">最後儲存 '+fmt(raw.updatedAt)+'</span>':'')+'</td>';
     h+='<td class="nw"><span class="nx '+nx.cls+'">'+esc(nx.t)+'</span>'+(pub?'<br><span class="small muted">已簽 '+countDone(a)+' / '+total+'</span>':'')+'</td>';
     h+='<td class="num">'+(di?di.md:"—")+'</td>';
@@ -1179,10 +1179,15 @@ function vEdit(){
   h+='<textarea id="ed-src" data-ed="src" rows="20" spellcheck="false">'+esc(e.src)+'</textarea>';
   h+='<details class="fold"><summary>條文怎麼寫（格式說明）</summary><div class="howto"><code>條：標籤｜標題</code>　開始新的一條。<br>每行一個重點，行首放符號：<code>✓</code> 要做、<code>✕</code> 不可以、<code>⚠</code> 後果、<code>•</code> 說明。<br><code>【 】</code>框起來的字會變成彩色重點。<br><code>途徑：</code>用 → 隔開每一步，會顯示成一條有編號的路線。<br><code>例：</code>放範例，一行寫一個「例：」，會顯示在一個框裡。<br><code>註：</code>放補充說明，會用小字顯示在重點下面。<br><code>原文：</code>放公告原句，同仁點「看公告原文」才展開。</div></details></div>';
   h+='<div><div class="small muted" style="margin-bottom:6px">同仁會看到的條文（一次只看一條）</div><div id="ed-prev-c" class="prev pvbox"></div></div></div>';
-  h+='<div class="edsub">題目</div><div class="edgrid"><div class="edcol"><div class="row ins"><button id="ins-q" data-act="insBlock" data-t="qsrc">＋新的一題</button>'+(S.genAsk?'<span class="small" style="color:var(--seal)">會蓋掉現在的題目，確定？</span><button id="gen-yes" class="btn sm" data-act="genQuizYes">確定產生</button><button id="gen-no" class="btn quiet sm" data-act="genQuizNo">取消</button>':'<button id="gen-q" class="btn sm" data-act="genQuizAsk">依條文自動產生題目</button>')+'</div>';
+  var nq=!!parseQuiz(e.qsrc).noQuiz;
+  h+='<div class="edsub">題目</div><label class="small" style="display:flex;gap:8px;align-items:center;margin:0 0 10px;cursor:pointer"><input type="checkbox" id="ed-noquiz" data-act="noQuizToggle"'+(nq?' checked':'')+' style="width:20px;height:20px"> 這則公告不出題目（同仁讀完條文就直接簽名）</label>';
+  if(nq) h+='<div class="note">這則公告不出題目。同仁一條一條讀完之後，直接簽名就完成了。想出題的話，把上面的勾取消，系統會依條文自動產生題目。</div><div id="ed-prev-q" hidden></div>';
+  else {
+  h+='<div class="edgrid"><div class="edcol"><div class="row ins"><button id="ins-q" data-act="insBlock" data-t="qsrc">＋新的一題</button>'+(S.genAsk?'<span class="small" style="color:var(--seal)">會蓋掉現在的題目，確定？</span><button id="gen-yes" class="btn sm" data-act="genQuizYes">確定產生</button><button id="gen-no" class="btn quiet sm" data-act="genQuizNo">取消</button>':'<button id="gen-q" class="btn sm" data-act="genQuizAsk">依條文自動產生題目</button>')+'</div>';
   h+='<textarea id="ed-qsrc" data-ed="qsrc" rows="20" spellcheck="false">'+esc(e.qsrc)+'</textarea>';
   h+='<details class="fold"><summary>題目怎麼寫（格式說明）</summary><div class="howto">條文寫好後按「依條文自動產生題目」，系統會從每一條出 1 到 2 題，共 5 到 8 題，不用另外請 AI 寫。產生後可以直接在這裡改字。存檔時題目是空的，系統也會自動補上。<br><code>題：</code>題目　<code>對：</code>正確答案（1 個）　<code>錯：</code>錯誤答案（至少 2 個）　<code>條：</code>答案在第幾條。<br>出題時題目和選項的順序會自動打亂。</div></details></div>';
   h+='<div><div class="small muted" style="margin-bottom:6px">同仁會答的題目</div><div id="ed-prev-q" class="prev pvbox"></div></div></div></div>';
+  }
   /* ③ 檢查、核定、發布 */
   h+='<div class="panel" id="ed-step3">'+secHead(3,"檢查、核定、發布","gm","內容確定後，送老闆核准");
   h+='<div class="edgrid"><div id="ed-check"></div><div id="ed-sign" class="gmsign"></div></div>';
@@ -1197,7 +1202,7 @@ function paintPreview(){
   ck.e.forEach(function(t){ h+='<li class="e"><span>✕</span><span>'+esc(t)+'</span></li>'; });
   ck.w.forEach(function(t){ h+='<li class="w"><span>!</span><span>'+esc(t)+'</span></li>'; });
   if(!e.due) h+='<li class="w"><span>!</span><span>還沒填截止日。提醒同仁時會沒有日期。</span></li>';
-  if(!ck.e.length&&!ck.w.length) h+='<li class="g"><span>✓</span><span>'+cl.length+' 條、'+qz.length+' 題，格式都正確。</span></li>';
+  if(!ck.e.length&&!ck.w.length) h+='<li class="g"><span>✓</span><span>'+cl.length+' 條、'+(qz.noQuiz?'不出題目':qz.length+' 題')+'，格式都正確。</span></li>';
   else if(!bad) h+='<li class="g"><span>✓</span><span>可以發布。黃色是建議，不擋發布。</span></li>';
   h+= signed ? '<li class="g"><span>✓</span><span>總經理已核定（'+fmt(e.sigAt)+'）。</span></li>' : '<li class="e"><span>✕</span><span>還沒有老闆核准。老闆核准後才能發布。</span></li>';
   bk.innerHTML=h+'</ul>';
@@ -1274,7 +1279,7 @@ function paintSign(msg){
 function edStore(mode){
   var e=S.ed, raw=e.id?rawAnn(e.id):null;
   if(!raw){ raw={id:"a"+Date.now(), version:1, status:"draft"}; mem.anns.unshift(raw); e.id=raw.id; }
-  if(!parseQuiz(e.qsrc).length){ var gq=genQuiz(parseClauses(e.src)); if(gq){ e.qsrc=gq; var tq=document.getElementById("ed-qsrc"); if(tq) tq.value=gq; } }
+  if(!parseQuiz(e.qsrc).length && !parseQuiz(e.qsrc).noQuiz){ var gq=genQuiz(parseClauses(e.src)); if(gq){ e.qsrc=gq; var tq=document.getElementById("ed-qsrc"); if(tq) tq.value=gq; } }
   raw.title=e.title.trim()||"未命名公告"; raw.level=e.level; raw.date=e.date||today(); raw.by=e.by.trim()||"營運管理部"; raw.no=(e.no||"").trim()||raw.no||nextNo(); raw.src=e.src; raw.qsrc=e.qsrc; raw.due=e.due||""; raw.updatedAt=Date.now();
   if(e.sig&&!e.resign){ raw.sig=e.sig; raw.sigAt=e.sigAt; }
   if(e.mode==="all") raw.chain={mode:"all"};
@@ -2370,6 +2375,7 @@ document.addEventListener("click",function(e){
   else if(act==="next"){
     if(t.disabled) return; a=S.A;
     if(S.ci<a.clauses.length-1){ S.ci++; render(); }
+    else if(!a.quiz.length){ S.order=[]; S.qi=0; S.pick=null; S.locked=false; S.view="sign"; render(); }   /* 不出題目：讀完直接簽名 */
     else { S.order=buildQuiz(a); S.qi=0; S.pick=null; S.locked=false; S.view="quiz"; render(); }
   }
   else if(act==="opt"){ if(S.locked) return; S.pick=Number(t.getAttribute("data-k")); render(); }
@@ -2436,6 +2442,7 @@ document.addEventListener("click",function(e){
     else { ta.value=v.slice(0,a0)+s+v.slice(a0); ta.selectionStart=ta.selectionEnd=a0+s.length; }
     S.ed.src=ta.value; touch(); ta.focus(); paintPreview();
   }
+  else if(act==="noQuizToggle"){ if(!S.ed) return; S.ed.qsrc = parseQuiz(S.ed.qsrc).noQuiz ? (genQuiz(parseClauses(S.ed.src))||"") : "不出題目"; S.genAsk=false; touch(); render(); }
   else if(act==="genQuizAsk"){ if(parseQuiz(S.ed.qsrc).length){ S.genAsk=true; render(); } else doGenQuiz(); }
   else if(act==="genQuizNo"){ S.genAsk=false; render(); }
   else if(act==="genQuizYes"){ S.genAsk=false; doGenQuiz(); }
