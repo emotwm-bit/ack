@@ -1013,11 +1013,11 @@ function personState(a, cst, s, nm){
 /* 發布後要貼到 LINE 群組、請大家來簽收的訊息（LINE 文字不放標點，用換行斷句） */
 function siteUrl(){ var u=location.href.split("#")[0].split("?")[0]; return u.replace(/index\.html$/,""); }
 function announceText(a){
-  var raw=rawAnn(a.id)||{}, L=["新公告 請大家簽收","",(a.no?a.no+" 號 ":"")+a.title,""];
+  var raw=rawAnn(a.id)||{}, L=[(a.level||"公告")+"－","【"+a.title+"】"];
   var p=String(raw.due||"").split("-");
   if(p.length===3 && !isNaN(Number(p[1]))){ var d=new Date(Number(p[0]),Number(p[1])-1,Number(p[2])); L.push("請在 "+Number(p[1])+"/"+Number(p[2])+" 星期"+"日一二三四五六".charAt(d.getDay())+" 前完成"); }
   else L.push("請盡快完成");
-  L.push("","簽收連結",siteUrl(),"","進去後選自己的門市和姓名","逐條讀完 答題 最後簽名","","倚盟總管理部");
+  L.push("","公告簽收連結",siteUrl(),"","進去後選自己的門市和姓名","逐條讀完 答題 最後簽名唷");
   return L.join("\n");
 }
 function copyAnn(id){
