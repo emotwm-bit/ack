@@ -166,6 +166,8 @@ ol.croute li span{padding-top:2px}
 .endbox .nx,.endbox .nx.e,.endbox .nx.w{color:var(--muted)!important;font-weight:500}
 .endbox .pill.done{background:var(--surface-2);color:var(--muted)}
 .endbox .btn:not(.quiet){background:var(--surface);color:var(--muted);border:1px solid var(--line)}
+.pubcard{background:var(--ok-soft);border:1px solid var(--ok);border-radius:var(--r);padding:14px 16px;margin-bottom:14px;display:grid;gap:10px}
+.pubcard .copyout{min-height:210px}
 .subbar{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
 .backlnk{font:inherit;font-size:15px;font-weight:700;color:var(--accent);background:none;border:0;padding:6px 2px;cursor:pointer}
 .subnow{font-size:17px;font-weight:700}
@@ -1008,6 +1010,21 @@ function personState(a, cst, s, nm){
   var isL=!!cst && ((s.id===cst.topStore && nm===cst.top.name) || ((cst.leads[s.id]||{}).name===nm));
   return {r:r, done:d, old:!!(r&&r.status==="done"&&!d), lead:isL, blocked:g?g.blocked:0};
 }
+/* 發布後要貼到 LINE 群組、請大家來簽收的訊息（LINE 文字不放標點，用換行斷句） */
+function siteUrl(){ var u=location.href.split("#")[0].split("?")[0]; return u.replace(/index\.html$/,""); }
+function announceText(a){
+  var raw=rawAnn(a.id)||{}, L=["新公告 請大家簽收","",(a.no?a.no+" 號 ":"")+a.title,""];
+  var p=String(raw.due||"").split("-");
+  if(p.length===3 && !isNaN(Number(p[1]))){ var d=new Date(Number(p[0]),Number(p[1])-1,Number(p[2])); L.push("請在 "+Number(p[1])+"/"+Number(p[2])+" 星期"+"日一二三四五六".charAt(d.getDay())+" 前完成"); }
+  else L.push("請盡快完成");
+  L.push("","簽收連結",siteUrl(),"","進去後選自己的門市和姓名","逐條讀完 答題 最後簽名","","倚盟總管理部");
+  return L.join("\n");
+}
+function copyAnn(id){
+  var txt=announceText(ann(id)); S.copyText=txt; S.copyMsg="已複製，可以直接貼到 LINE。";
+  var pr; try{ pr=navigator.clipboard.writeText(txt); }catch(_){ pr=Promise.reject(); }
+  pr.then(function(){ render(); }, function(){ S.copyMsg="這個畫面不能自動複製，請長按下面的文字全選後複製。"; render(); var o=document.getElementById("copyout"); if(o){ o.focus(); o.select(); } });
+}
 function unreadText(a){
   var raw=rawAnn(a.id), di=dueInfo(raw), lines=["【尚未簽收】"+a.title+"（"+fmtDate(a.date)+" 發布）"];
   STORES.forEach(function(s){
@@ -1029,7 +1046,7 @@ function vStatus(){
   h+='<div class="sum"><div><div class="small muted">已簽收</div><div class="big">'+done+' <small>/ '+total+' 人</small></div></div><div><div class="small muted">尚未簽收</div><div class="big">'+(total-done)+' <small>人</small></div></div>';
   h+='<div><div class="small muted">截止日</div><div id="due-box" class="due'+(di&&di.late&&done<total?" late":"")+'">'+(di ? di.md+' <small>'+(done>=total?"全員簽完":di.text)+'</small>' : '<small>沒有設定（到「② 編輯公告」填）</small>')+'</div></div></div>';
   h+='<div class="bar"><i style="width:'+Math.round(done/Math.max(1,total)*100)+'%"></i></div>';
-  h+='<div class="row"><button id="btn-copy" class="btn sm" data-act="copyUnread">複製未簽收名單（貼到 LINE 提醒）</button><button id="btn-poster" class="btn ghost sm" data-act="poster" data-id="'+a.id+'">生成公告全圖</button>'+(LIVE?'<button id="btn-reload" class="btn quiet sm" data-act="reloadAdmin">重新整理</button>':'<button id="btn-demo" class="btn ghost sm" data-act="demo">填入示範資料</button><button id="btn-reset" class="btn quiet sm" data-act="reset">清除全部簽收紀錄</button>')+'</div>';
+  h+='<div class="row"><button id="btn-copy" class="btn sm" data-act="copyUnread">複製未簽收名單（貼到 LINE 提醒）</button><button id="btn-copyann" class="btn ghost sm" data-act="copyAnn" data-id="'+a.id+'">複製「請大家簽收」訊息</button><button id="btn-poster" class="btn ghost sm" data-act="poster" data-id="'+a.id+'">生成公告全圖</button>'+(LIVE?'<button id="btn-reload" class="btn quiet sm" data-act="reloadAdmin">重新整理</button>':'<button id="btn-demo" class="btn ghost sm" data-act="demo">填入示範資料</button><button id="btn-reset" class="btn quiet sm" data-act="reset">清除全部簽收紀錄</button>')+'</div>';
   if(S.copyText!==null) h+='<div><div class="small muted">'+esc(S.copyMsg)+'</div><textarea id="copyout" class="copyout" readonly>'+esc(S.copyText)+'</textarea></div>';
   h+='</div>';
   /* 還沒簽的人排最上面 */
@@ -1138,6 +1155,10 @@ function vLog(){
   var total=totalStaff();
   var list=mem.anns.slice().sort(function(x,y){ var px=x.status==="published"?1:0, py=y.status==="published"?1:0; return px-py || String(y.date).localeCompare(String(x.date)); });
   var h=gLogCard()+'<div class="panel"><div class="row" style="justify-content:space-between;align-items:center"><h2>公告</h2><div class="row"><button id="btn-todraft" class="btn ghost sm" data-act="tab" data-tab="draft">用 AI 起草</button><button id="btn-new" class="btn sm" data-act="newAnn">＋ 新增公告</button></div></div>';
+  if(S.pubNotice && rawAnn(S.pubNotice) && rawAnn(S.pubNotice).status==="published"){
+    var pa=ann(S.pubNotice);
+    h+='<div class="pubcard"><div class="row" style="justify-content:space-between;align-items:center"><b>已發布「'+esc(pa.title)+'」。接下來貼到 LINE 群組，請大家來簽收</b><button id="btn-pubclose" class="btn quiet sm" data-act="pubClose">關閉</button></div><textarea id="pubout" class="copyout" readonly>'+esc(announceText(pa))+'</textarea><div class="row"><button id="btn-copyann" class="btn sm" data-act="copyAnn" data-id="'+pa.id+'">複製這段訊息</button>'+(S.copyText!==null?'<span class="small" style="color:var(--ok)">'+esc(S.copyMsg)+'</span>':'')+'</div><div class="small muted">想先看公告全圖，到公告右邊按「全圖」，圖和這段訊息一起貼到群組。</div></div>';
+  }
   if(S.ed && S.ed.dirty) h+='<div class="note" style="background:var(--seal-soft);color:var(--seal)">「'+esc(S.ed.title||"未命名公告")+'」有修改還沒儲存。 <button id="btn-backedit" class="btn sm" data-act="tab" data-tab="edit">回去編輯</button></div>';
   h+='<div class="small muted">每一則公告做到哪裡、下一步是什麼，都在這裡。進行中的在上面，截止日過了或全員簽完的收在下面「已截止」。</div>';
   if(!list.length) return h+'<div class="muted">還沒有公告。按右上角開始第一則。</div></div>';
@@ -1329,7 +1350,8 @@ function edSave(mode){
   else { S.msg="已存成草稿。同仁還看不到，發布後才會出現。"; }
   e.dirty=false;
   save();
-  if(LIVE){ var okm="✓ "+S.msg+"（已存到試算表）"; S.msg=""; syncSave("saveAnn",{ann:JSON.parse(JSON.stringify(raw))}, bakClear, okm); } else bakClear();
+  var afterOk=function(){ bakClear(); if(mode==="publish"){ S.pubNotice=raw.id; S.copyText=null; S.adminTab="log"; render(); window.scrollTo(0,0); } };
+  if(LIVE){ var okm="✓ "+S.msg+"（已存到試算表）"; S.msg=""; syncSave("saveAnn",{ann:JSON.parse(JSON.stringify(raw))}, afterOk, okm); } else afterOk();
   S.adminTab="log"; render();
 }
 
@@ -2446,6 +2468,8 @@ document.addEventListener("click",function(e){
     S.view="done"; render();
   }
   else if(act==="tab"){ S.adminTab=t.getAttribute("data-tab"); S.copyText=null; render(); quietAdmin(); }
+  else if(act==="copyAnn"){ copyAnn(t.getAttribute("data-id")); }
+  else if(act==="pubClose"){ S.pubNotice=null; S.copyText=null; render(); }
   else if(act==="endToggle"){ S.endOpen=!S.endOpen; render(); }
   else if(act==="seeAnn"){ S.adminAnn=t.getAttribute("data-id"); S.adminTab="status"; render(); }
   else if(act==="newAnn"){ guard(function(){ openEditor(null); S.adminTab="edit"; render(); }); }
