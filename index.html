@@ -1243,11 +1243,10 @@ function paintSign(msg){
   var e=S.ed, gm=mem.gm||null, h='<b>老闆核准</b>';
   var approved = e.sig && !e.resign, ps=(e.id&&payState("ann",e.id))||{k:""}, pub0=e.id&&(rawAnn(e.id)||{}).status==="published", byPay=LIVE&&!approved&&!e.changeSig&&!e.resign&&!pub0, oldOn=!byPay||S.gmOld;
   if(byPay){
-    if(ps.k==="wait"||ps.k==="rej"||ps.k==="redo") h+=payBadge("ann",e.id);
-    if(ps.k==="ok") h+='<div class="small" style="font-weight:700;color:var(--ok)">老闆已核准。請按「更新核准結果」，就可以發布。</div><div class="row"><button id="btn-paychk" class="btn grow" data-act="payChk">更新核准結果</button></div>';
-    else if(!e.id||e.dirty) h+='<div class="small muted">先按畫面最下面的「存成草稿」，存好後就可以送老闆核准。</div><div class="row"><button class="btn grow" disabled>送老闆核准</button></div>';
-    else if(ps.k==="wait") h+='<div class="small muted">老闆在「總部簽核」核准後，這裡就可以發布。</div><div class="row"><button id="btn-paychk" class="btn sm" data-act="payChk">更新核准結果</button><button id="btn-notifygm" class="btn quiet sm" data-act="notifyGmAnn">再通知老闆一次</button></div>';
-    else h+=byField("by-name")+'<div class="row"><button id="btn-notifygm" class="btn grow" data-act="notifyGmAnn">'+(ps.k?"重新送老闆核准":"送老闆核准")+'</button></div><div class="small muted">老闆會收到 LINE，在「總部簽核」看內容、核准。</div>';
+    if(ps.k==="wait"&&e.dirty) h+='<div class="small" style="font-weight:700;color:var(--seal)">送出後內容又改了，要重新送老闆核准。</div>'; else if(ps.k==="wait"||ps.k==="rej"||ps.k==="redo") h+=payBadge("ann",e.id);
+    if(ps.k==="ok"&&!e.dirty) h+='<div class="small" style="font-weight:700;color:var(--ok)">老闆已核准。請按「更新核准結果」，就可以發布。</div><div class="row"><button id="btn-paychk" class="btn grow" data-act="payChk">更新核准結果</button></div>';
+    else if(ps.k==="wait"&&!e.dirty) h+='<div class="small muted">老闆在「總部簽核」核准後，這裡就可以發布。</div><div class="row"><button id="btn-paychk" class="btn sm" data-act="payChk">更新核准結果</button><button id="btn-notifygm" class="btn quiet sm" data-act="notifyGmAnn">再通知老闆一次</button></div>';
+    else h+=byField("by-name")+'<div class="row"><button id="btn-notifygm" class="btn grow" data-act="notifyGmAnn">'+(ps.k?"重新送老闆核准":"送老闆核准")+'</button></div><div class="small muted">按了會先存成草稿，再用 LINE 通知老闆到「總部簽核」核准。</div>';
     h+='<button id="btn-gmold" class="oldpin" data-act="gmOld" aria-expanded="'+!!oldOn+'">'+(oldOn?"收起":"老闆在旁邊？改用核定密碼簽核")+'</button>';
   }
   if(approved && !e.changeSig){
@@ -1271,7 +1270,8 @@ function paintSign(msg){
   box.innerHTML=h; S.gmInk=false;
   mountSig("gmsig", function(){ S.gmInk=true; var b=document.getElementById("btn-gmsave"); if(b) b.disabled=false; var hn=document.getElementById("gmsig-hint"); if(hn) hn.hidden=true; });
 }
-function edSave(mode){
+/* 把編輯區的內容放進公告資料（還沒送到試算表） */
+function edStore(mode){
   var e=S.ed, raw=e.id?rawAnn(e.id):null;
   if(!raw){ raw={id:"a"+Date.now(), version:1, status:"draft"}; mem.anns.unshift(raw); e.id=raw.id; }
   if(!parseQuiz(e.qsrc).length){ var gq=genQuiz(parseClauses(e.src)); if(gq){ e.qsrc=gq; var tq=document.getElementById("ed-qsrc"); if(tq) tq.value=gq; } }
@@ -1279,6 +1279,13 @@ function edSave(mode){
   if(e.sig&&!e.resign){ raw.sig=e.sig; raw.sigAt=e.sigAt; }
   if(e.mode==="all") raw.chain={mode:"all"};
   else if(mode==="publish" || mode==="draft" || !hasOrder(raw)) raw.chain=defaultChain();   /* 已發布、原本就是主管優先的，保留那一則指定過的人 */
+  return raw;
+}
+function annSend(){
+  api("notifyGm",{kind:"ann", title:S.ed.title, id:S.ed.id, by:byGet()}).then(function(){ S.gmNote="已送到總部簽核的「待我核准」，並用 LINE 通知老闆。"; return api("admin").then(function(j){ S.pay=j.pay||{}; }, function(){}); }).then(function(){ paintSign(); }, function(e){ api("admin").then(function(j){ S.pay=j.pay||{}; }, function(){}).then(function(){ paintSign(errText(e)); }); });
+}
+function edSave(mode){
+  var e=S.ed, raw=edStore(mode);
   if(mode==="publish"){ raw.status="published"; S.msg="已發布「"+raw.title+"」。同仁入口現在看得到這則公告。"; }
   else if(mode==="major"){ raw.version++; S.msg="已改版為第 "+raw.version+" 版。所有人需要重新閱讀並簽收。"; }
   else if(mode==="minor"){ S.msg="已更新內容。之前的簽收紀錄維持有效。"; }
@@ -2313,7 +2320,8 @@ window.addEventListener("beforeunload",function(e){ if((S.ed && S.ed.dirty) || S
 document.addEventListener("input",function(e){
   if(e.target.getAttribute && e.target.getAttribute("data-g") && gInput(e)) return;
   var f=e.target.getAttribute && e.target.getAttribute("data-ed");
-  if(f && S.ed){ S.ed[f]=e.target.value; touch(); paintPreview(); }
+  if(f && S.ed){ var wasClean=!S.ed.dirty; S.ed[f]=e.target.value; touch(); paintPreview(); if(wasClean) paintSign(); }
+  if(/^by-name/.test(e.target.id||"") && e.target.value){ try{ localStorage.setItem("ym-ack-by", e.target.value); }catch(_){ } }
   var ak=e.target.getAttribute && e.target.getAttribute("data-ai");
   if(ak){ AI[ak]=e.target.value; }
   var rk=e.target.getAttribute && e.target.getAttribute("data-rec");
@@ -2466,10 +2474,21 @@ document.addEventListener("click",function(e){
   }
   else if(act==="notifyGmAnn"){
     if(!LIVE || !S.ed) return;
-    if(S.ed.dirty){ paintSign("剛改過的內容還沒存。請先按「存成草稿」，再送老闆核准。"); return; }
     if(!byGet()){ paintSign("請先選送審人，老闆處理完才知道要通知誰。"); return; }
+    var ce=check(parseClauses(S.ed.src),parseQuiz(S.ed.qsrc)).e;
+    if(ce.length){ paintSign("左邊的紅字要先修正，再送老闆核准："+ce[0]); return; }
+    if(!S.ed.title.trim()){ paintSign("還沒寫標題。"); return; }
     t.disabled=true; t.textContent="傳送中…"; S.gmNote="";
-    api("notifyGm",{kind:"ann", title:S.ed.title, id:S.ed.id, by:byGet()}).then(function(){ S.gmNote="已送到總部簽核的「待我核准」，並用 LINE 通知老闆。"; return api("admin").then(function(j){ S.pay=j.pay||{}; }, function(){}); }).then(function(){ paintSign(); }, function(e){ api("admin").then(function(j){ S.pay=j.pay||{}; }, function(){}).then(function(){ paintSign(errText(e)); }); });
+    if(S.ed.dirty||!S.ed.id){
+      var se=S.ed, ra=edStore("draft"), snap=JSON.stringify([se.title,se.level,se.date,se.by,se.no,se.src,se.qsrc,se.due,se.mode]);
+      api("saveAnn",{ann:JSON.parse(JSON.stringify(ra))}).then(function(){
+        if(S.ed!==se) return;
+        if(JSON.stringify([se.title,se.level,se.date,se.by,se.no,se.src,se.qsrc,se.due,se.mode])!==snap){ paintSign("剛剛又改了內容，請再按一次「送老闆核准」。"); return; }
+        se.dirty=false; bakClear(); paintPreview(); annSend();
+      }, function(e){ paintSign("草稿沒有存成功，所以還沒送出。"+errText(e)); });
+      return;
+    }
+    annSend();
   }
   else if(act==="gmApprove"){
     var pin1=(document.getElementById("gm-pin")||{}).value||"";
