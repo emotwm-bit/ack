@@ -161,6 +161,11 @@ ol.croute li span{padding-top:2px}
 .tabs button{font-size:17px;font-weight:700;padding:11px 20px;border-radius:10px 10px 0 0;margin-bottom:-2px;border-bottom-width:4px}
 .tabs button.minor{font-size:14px;font-weight:500;padding:11px 12px}
 .tabs button.minor[aria-selected="true"]{font-weight:700}
+.endhead{display:flex;align-items:center;gap:12px;width:100%;margin-top:18px;padding:12px 14px;font:inherit;font-size:16px;font-weight:700;color:var(--muted);background:var(--surface-2);border:1px solid var(--line);border-radius:10px;cursor:pointer;text-align:left}
+.endbox{opacity:.62;margin-top:6px}
+.endbox .nx,.endbox .nx.e,.endbox .nx.w{color:var(--muted)!important;font-weight:500}
+.endbox .pill.done{background:var(--surface-2);color:var(--muted)}
+.endbox .btn:not(.quiet){background:var(--surface);color:var(--muted);border:1px solid var(--line)}
 .subbar{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
 .backlnk{font:inherit;font-size:15px;font-weight:700;color:var(--accent);background:none;border:0;padding:6px 2px;cursor:pointer}
 .subnow{font-size:17px;font-weight:700}
@@ -1134,18 +1139,28 @@ function vLog(){
   var list=mem.anns.slice().sort(function(x,y){ var px=x.status==="published"?1:0, py=y.status==="published"?1:0; return px-py || String(y.date).localeCompare(String(x.date)); });
   var h=gLogCard()+'<div class="panel"><div class="row" style="justify-content:space-between;align-items:center"><h2>公告</h2><div class="row"><button id="btn-todraft" class="btn ghost sm" data-act="tab" data-tab="draft">用 AI 起草</button><button id="btn-new" class="btn sm" data-act="newAnn">＋ 新增公告</button></div></div>';
   if(S.ed && S.ed.dirty) h+='<div class="note" style="background:var(--seal-soft);color:var(--seal)">「'+esc(S.ed.title||"未命名公告")+'」有修改還沒儲存。 <button id="btn-backedit" class="btn sm" data-act="tab" data-tab="edit">回去編輯</button></div>';
-  h+='<div class="small muted">每一則公告做到哪裡、下一步是什麼，都在這裡。還沒發布的排在前面。</div>';
+  h+='<div class="small muted">每一則公告做到哪裡、下一步是什麼，都在這裡。進行中的在上面，截止日過了或全員簽完的收在下面「已截止」。</div>';
   if(!list.length) return h+'<div class="muted">還沒有公告。按右上角開始第一則。</div></div>';
-  h+='<div class="scroll"><table class="ltab"><thead><tr><th>公告</th><th>狀態</th><th>下一步</th><th>截止日</th><th></th></tr></thead><tbody>';
+  var THEAD='<div class="scroll"><table class="ltab"><thead><tr><th>公告</th><th>狀態</th><th>下一步</th><th>截止日</th><th></th></tr></thead><tbody>';
+  var rowsA=[], rowsE=[];
   list.forEach(function(raw){
     var a=compile(raw), pub=a.status==="published", nx=nextStep(raw,a,total), di=dueInfo(raw);
-    h+='<tr><td><span class="pill tag">'+esc(a.level)+'</span> <span class="small muted">'+esc(a.no||"")+' 號・'+MODE_NAME[modeOf(raw)]+'</span><br><b>'+esc(a.title)+'</b><br><span class="small muted">'+fmtDate(a.date)+(pub?" 發布":" 預定發布")+'・'+a.clauses.length+' 條／'+(a.quiz.noQuiz?'不出題':a.quiz.length+' 題')+'</span></td>';
-    h+='<td>'+(pub?'<span class="pill done">已發布</span><br><span class="small muted nw">第 '+a.version+' 版</span>':'<span class="pill draft">草稿</span>')+(raw.updatedAt?'<br><span class="small muted nw">最後儲存 '+fmt(raw.updatedAt)+'</span>':'')+'</td>';
-    h+='<td class="nw"><span class="nx '+nx.cls+'">'+esc(nx.t)+'</span>'+(pub?'<br><span class="small muted">已簽 '+countDone(a)+' / '+total+'</span>':'')+'</td>';
-    h+='<td class="num">'+(di?di.md:"—")+'</td>';
-    h+='<td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">'+(pub?'<button id="see-'+a.id+'" class="btn sm" data-act="seeAnn" data-id="'+a.id+'">看誰還沒簽</button>':'')+'<button id="edit-'+a.id+'" class="btn '+(pub?'quiet':'')+' sm" data-act="editAnn" data-id="'+a.id+'">'+(nx.btn||"編輯")+'</button>'+(pub?'<button id="pst-'+a.id+'" class="btn quiet sm" data-act="poster" data-id="'+a.id+'">全圖</button>':(S.delAsk===a.id?'<button id="btn-delno" class="btn quiet sm" data-act="delAnnNo">取消</button><button id="btn-delyes" class="btn sm" style="background:var(--seal)" data-act="delAnnYes" data-id="'+a.id+'">確定刪除</button>':'<button id="del-'+a.id+'" class="btn quiet sm" data-act="delAnnAsk" data-id="'+a.id+'">刪除</button>'))+'</div></td></tr>';
+    var ended=pub && (countDone(a)>=total || (di&&di.late)), r="";
+    r+='<tr><td><span class="pill tag">'+esc(a.level)+'</span> <span class="small muted">'+esc(a.no||"")+' 號・'+MODE_NAME[modeOf(raw)]+'</span><br><b>'+esc(a.title)+'</b><br><span class="small muted">'+fmtDate(a.date)+(pub?" 發布":" 預定發布")+'・'+a.clauses.length+' 條／'+(a.quiz.noQuiz?'不出題':a.quiz.length+' 題')+'</span></td>';
+    r+='<td>'+(pub?'<span class="pill done">已發布</span><br><span class="small muted nw">第 '+a.version+' 版</span>':'<span class="pill draft">草稿</span>')+(raw.updatedAt?'<br><span class="small muted nw">最後儲存 '+fmt(raw.updatedAt)+'</span>':'')+'</td>';
+    r+='<td class="nw"><span class="nx '+nx.cls+'">'+esc(nx.t)+'</span>'+(pub?'<br><span class="small muted">已簽 '+countDone(a)+' / '+total+'</span>':'')+'</td>';
+    r+='<td class="num">'+(di?di.md:"—")+'</td>';
+    r+='<td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">'+(pub?'<button id="see-'+a.id+'" class="btn sm" data-act="seeAnn" data-id="'+a.id+'">看誰還沒簽</button>':'')+'<button id="edit-'+a.id+'" class="btn '+(pub?'quiet':'')+' sm" data-act="editAnn" data-id="'+a.id+'">'+(nx.btn||"編輯")+'</button>'+(pub?'<button id="pst-'+a.id+'" class="btn quiet sm" data-act="poster" data-id="'+a.id+'">全圖</button>':(S.delAsk===a.id?'<button id="btn-delno" class="btn quiet sm" data-act="delAnnNo">取消</button><button id="btn-delyes" class="btn sm" style="background:var(--seal)" data-act="delAnnYes" data-id="'+a.id+'">確定刪除</button>':'<button id="del-'+a.id+'" class="btn quiet sm" data-act="delAnnAsk" data-id="'+a.id+'">刪除</button>'))+'</div></td></tr>';
+    (ended?rowsE:rowsA).push(r);
   });
-  return h+'</tbody></table></div></div>';
+  h+= rowsA.length ? THEAD+rowsA.join('')+'</tbody></table></div>' : '<div class="muted" style="margin-top:10px">目前沒有進行中的公告。</div>';
+  if(rowsE.length){
+    var lateN=0; rowsE.forEach(function(x){ if(x.indexOf('個人沒簽')<0 && /還有 \d+ 人沒簽/.test(x)) lateN++; });
+    h+='<button id="btn-ended" class="endhead" data-act="endToggle" aria-expanded="'+!!S.endOpen+'"><span>'+(S.endOpen?'▾':'▸')+' 已截止（'+rowsE.length+'）</span>'+(lateN?'<span class="small">其中 '+lateN+' 則還有人沒簽</span>':'<span class="small">都簽完了</span>')+'<span class="small muted" style="margin-left:auto">'+(S.endOpen?'收起':'展開看')+'</span></button>';
+    if(S.endOpen) h+='<div class="endbox">'+THEAD+rowsE.join('')+'</tbody></table></div></div>';
+  }
+  return h+'</div>';
+
 }
 
 function openEditor(id){
@@ -2431,6 +2446,7 @@ document.addEventListener("click",function(e){
     S.view="done"; render();
   }
   else if(act==="tab"){ S.adminTab=t.getAttribute("data-tab"); S.copyText=null; render(); quietAdmin(); }
+  else if(act==="endToggle"){ S.endOpen=!S.endOpen; render(); }
   else if(act==="seeAnn"){ S.adminAnn=t.getAttribute("data-id"); S.adminTab="status"; render(); }
   else if(act==="newAnn"){ guard(function(){ openEditor(null); S.adminTab="edit"; render(); }); }
   else if(act==="editAnn"){
