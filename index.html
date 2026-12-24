@@ -1018,6 +1018,7 @@ function announceText(a){
   if(p.length===3 && !isNaN(Number(p[1]))){ var d=new Date(Number(p[0]),Number(p[1])-1,Number(p[2])); L.push("請在 "+Number(p[1])+"/"+Number(p[2])+" 星期"+"日一二三四五六".charAt(d.getDay())+" 前完成"); }
   else L.push("請盡快完成");
   L.push("","公告簽收連結",siteUrl(),"","進去後選自己的門市和姓名","逐條讀完 答題 最後簽名唷");
+  if(modeOf(raw)==="lead") L.push("","主管要先簽，再換大家：","① 區督導第一個簽","② 督導簽完，換各店門市主管（店經理）簽","③ 店經理簽完，請通知其他人員簽名唷");
   return L.join("\n");
 }
 function copyAnn(id){
